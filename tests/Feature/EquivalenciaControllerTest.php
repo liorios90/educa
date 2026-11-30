@@ -23,6 +23,31 @@ it('forbids a teacher from opening equivalence tables', function () {
         ->assertForbidden();
 });
 
+it('keeps the description under each detail instead of as a column title', function () {
+    $establecimiento = Establecimiento::factory()->create();
+    $admin = adminOf($establecimiento);
+    $oferta = ofertaDe($establecimiento);
+    $periodo = periodoActivoDe($oferta);
+    $equivalencia = equivalenciaDe($periodo, ['nombre' => 'Cuantitativa Elemental']);
+    EquivalenciaDetalle::query()->create([
+        'equivalencia_id' => $equivalencia->id,
+        'nombre' => 'Sobresaliente',
+        'descripcion' => 'Domina los aprendizajes',
+        'valor' => 'S',
+        'minimo' => 9.01,
+        'maximo' => 10,
+        'activo' => true,
+    ]);
+
+    $this->actingAs($admin)
+        ->withSession(activeContextSession($oferta, $periodo))
+        ->get(route('Admin.tablas-equivalencias.detalles.index', $equivalencia))
+        ->assertOk()
+        ->assertDontSee('<th class="px-4 py-3">Descripción</th>', false)
+        ->assertSee('Domina los aprendizajes')
+        ->assertSeeInOrder(['Nombre', 'Valor', 'Mínimo', 'Máximo', 'Activo', 'Acciones']);
+});
+
 it('creates an equivalence detail with a numeric range', function () {
     $establecimiento = Establecimiento::factory()->create();
     $admin = adminOf($establecimiento);

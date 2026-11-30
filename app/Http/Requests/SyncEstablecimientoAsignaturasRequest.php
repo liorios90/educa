@@ -878,6 +878,9 @@ class SyncEstablecimientoAsignaturasRequest extends FormRequest
     }
 
     /**
+     * El tronco común se exige solo en los grados que esta pantalla edita.
+     * Primero de EGB y los demás grados por ámbitos se configuran en Ámbitos y Destrezas.
+     *
      * @param  list<int>  $gradoIdsOferta
      */
     private function validarAsignaturasObligatorias(Validator $validator, array $gradoIdsOferta): void
@@ -888,9 +891,18 @@ class SyncEstablecimientoAsignaturasRequest extends FormRequest
             $seleccionadas[$fila['grado_id']][$fila['asignatura_id']] = true;
         }
 
+        $porAmbitos = $this->limitaAAmbitos();
+
         $grados = Sys_Grado::query()
             ->with(['asignaturasCurriculares' => fn ($query) => $query->wherePivot('obligatoria', true)])
             ->whereIn('id', $gradoIdsOferta)
+            ->when(
+                $porAmbitos !== null,
+                fn ($query) => $query->whereHas(
+                    'subnivel',
+                    fn ($subnivel) => $subnivel->where('usa_ambitos', $porAmbitos),
+                ),
+            )
             ->get();
 
         foreach ($grados as $grado) {

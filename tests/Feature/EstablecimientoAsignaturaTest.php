@@ -747,6 +747,145 @@ describe('update', function () {
         $this->assertDatabaseCount('establecimiento_asignaturas', 0);
     });
 
+    it('saves the areas malla without the tronco comun of a grade organized by ambitos', function () {
+        $establecimiento = Establecimiento::factory()->create();
+        $admin = adminOf($establecimiento);
+        $oferta = ofertaDe($establecimiento);
+        $elemental = catalogoEstructura([
+            'nivel' => 'Educación General Básica',
+            'subnivel' => 'Básica Elemental',
+            'grado' => 'Segundo de EGB',
+        ]);
+        $preparatoria = catalogoEstructura([
+            'nivel' => 'Educación Inicial',
+            'subnivel' => 'Preparatoria',
+            'grado' => 'Primero de EGB',
+        ]);
+        $preparatoria['subnivel']->update(['usa_ambitos' => true]);
+        gradoEnOferta($establecimiento, $oferta, $elemental);
+        gradoEnOferta($establecimiento, $oferta, $preparatoria);
+        $lengua = catalogoAsignatura($elemental, [
+            'area' => 'Lengua y Literatura',
+            'asignatura' => 'Lengua y Literatura',
+        ]);
+        $civica = catalogoAsignatura($preparatoria, [
+            'area' => 'Acompañamiento socioemocional',
+            'asignatura' => 'Cívica y Acompañamiento Integral en el Aula',
+        ]);
+        $civica->gradosCurriculares()->attach($preparatoria['grado']->id, ['obligatoria' => true]);
+
+        $this->actingAs($admin)
+            ->from(route('Admin.asignaturas.edit', $oferta))
+            ->put(route('Admin.asignaturas.update', $oferta), [
+                'organizacion' => 'areas',
+                'asignaturas' => [
+                    $lengua->id => [
+                        'grados' => [$elemental['grado']->id],
+                        'tipo_calificacion' => [
+                            $elemental['grado']->id => TipoCalificacion::Cualitativa->value,
+                        ],
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('Admin.asignaturas.edit', $oferta))
+            ->assertSessionHas('status', 'asignaturas-updated');
+
+        $this->assertDatabaseHas('establecimiento_asignaturas', [
+            'establecimiento_modalidad_jornada_id' => $oferta->id,
+            'asignatura_id' => $lengua->id,
+            'grado_id' => $elemental['grado']->id,
+            'tipo_calificacion' => TipoCalificacion::Cualitativa->value,
+        ]);
+        $this->assertDatabaseMissing('establecimiento_asignaturas', [
+            'asignatura_id' => $civica->id,
+            'grado_id' => $preparatoria['grado']->id,
+        ]);
+    });
+
+    it('requires the tronco comun of the grades organized by areas', function () {
+        $establecimiento = Establecimiento::factory()->create();
+        $admin = adminOf($establecimiento);
+        $oferta = ofertaDe($establecimiento);
+        $elemental = catalogoEstructura([
+            'nivel' => 'Educación General Básica',
+            'subnivel' => 'Básica Elemental',
+            'grado' => 'Segundo de EGB',
+        ]);
+        gradoEnOferta($establecimiento, $oferta, $elemental);
+        $lengua = catalogoAsignatura($elemental, [
+            'area' => 'Lengua y Literatura',
+            'asignatura' => 'Lengua y Literatura',
+        ]);
+        $civica = catalogoAsignatura($elemental, [
+            'area' => 'Acompañamiento socioemocional',
+            'asignatura' => 'Cívica y Acompañamiento Integral en el Aula',
+        ]);
+        $civica->gradosCurriculares()->attach($elemental['grado']->id, ['obligatoria' => true]);
+
+        $this->actingAs($admin)
+            ->from(route('Admin.asignaturas.edit', $oferta))
+            ->put(route('Admin.asignaturas.update', $oferta), [
+                'organizacion' => 'areas',
+                'asignaturas' => [
+                    $lengua->id => [
+                        'grados' => [$elemental['grado']->id],
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('Admin.asignaturas.edit', $oferta))
+            ->assertSessionHasErrors([
+                'asignaturas' => 'Debes incluir Cívica y Acompañamiento Integral en el Aula en Segundo de EGB porque pertenece al tronco común obligatorio.',
+            ]);
+
+        $this->assertDatabaseCount('establecimiento_asignaturas', 0);
+    });
+
+    it('saves the ambitos malla without the tronco comun of a grade organized by areas', function () {
+        $establecimiento = Establecimiento::factory()->create();
+        $admin = adminOf($establecimiento);
+        $oferta = ofertaDe($establecimiento);
+        $elemental = catalogoEstructura([
+            'nivel' => 'Educación General Básica',
+            'subnivel' => 'Básica Elemental',
+            'grado' => 'Segundo de EGB',
+        ]);
+        $preparatoria = catalogoEstructura([
+            'nivel' => 'Educación Inicial',
+            'subnivel' => 'Preparatoria',
+            'grado' => 'Primero de EGB',
+        ]);
+        $preparatoria['subnivel']->update(['usa_ambitos' => true]);
+        gradoEnOferta($establecimiento, $oferta, $elemental);
+        gradoEnOferta($establecimiento, $oferta, $preparatoria);
+        catalogoAsignatura($elemental, [
+            'area' => 'Acompañamiento socioemocional',
+            'asignatura' => 'Cívica y Acompañamiento Integral en el Aula',
+        ])->gradosCurriculares()->attach($elemental['grado']->id, ['obligatoria' => true]);
+        $convivencia = catalogoAsignatura($preparatoria, [
+            'area' => 'Desarrollo personal y social',
+            'asignatura' => 'Convivencia',
+        ]);
+
+        $this->actingAs($admin)
+            ->from(route('Admin.asignaturas.ambitos.edit', $oferta))
+            ->put(route('Admin.asignaturas.update', $oferta), [
+                'organizacion' => 'ambitos',
+                'asignaturas' => [
+                    $convivencia->id => [
+                        'grados' => [$preparatoria['grado']->id],
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('Admin.asignaturas.ambitos.edit', $oferta))
+            ->assertSessionHas('status', 'asignaturas-updated');
+
+        $this->assertDatabaseHas('establecimiento_asignaturas', [
+            'establecimiento_modalidad_jornada_id' => $oferta->id,
+            'asignatura_id' => $convivencia->id,
+            'grado_id' => $preparatoria['grado']->id,
+        ]);
+    });
+
     it('clears the malla of that jornada when nothing is selected', function () {
         $establecimiento = Establecimiento::factory()->create();
         $admin = adminOf($establecimiento);

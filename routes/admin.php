@@ -16,6 +16,7 @@ use App\Http\Controllers\Admin\ProgramaAcademicoController;
 use App\Http\Controllers\Admin\TipoInsumoController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AlumnoController;
+use App\Http\Controllers\AsistenteEstructuraController;
 use App\Http\Controllers\DocenteController;
 use App\Http\Controllers\EmpleadoController;
 use App\Http\Controllers\EnrollmentFormController;
@@ -36,6 +37,7 @@ Route::middleware(['auth', 'verified', 'role:Admin'])
         Route::get('estructura', [EstablecimientoEstructuraController::class, 'index'])->name('estructura');
         Route::get('estructura/{oferta}', [EstablecimientoEstructuraController::class, 'edit'])->name('estructura.edit');
         Route::put('estructura/{oferta}', [EstablecimientoEstructuraController::class, 'update'])->name('estructura.update');
+        Route::post('asistente-estructura', [AsistenteEstructuraController::class, 'store'])->name('asistente-estructura.store');
         Route::get('periodo', [EstablecimientoPeriodoEvaluacionController::class, 'edit'])->name('periodo');
         Route::put('periodo', [EstablecimientoPeriodoEvaluacionController::class, 'update'])->name('periodo.update');
         Route::get('asistente', [ConfiguracionAsistenteController::class, 'edit'])->name('asistente');

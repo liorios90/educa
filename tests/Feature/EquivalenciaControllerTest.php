@@ -45,7 +45,32 @@ it('keeps the description under each detail instead of as a column title', funct
         ->assertOk()
         ->assertDontSee('<th class="px-4 py-3">Descripción</th>', false)
         ->assertSee('Domina los aprendizajes')
-        ->assertSeeInOrder(['Nombre', 'Valor', 'Mínimo', 'Máximo', 'Activo', 'Acciones']);
+        ->assertSeeInOrder(['Nombre', 'Valor', 'Mínimo', 'Máximo', 'Activo', 'Acciones'])
+        ->assertSee("dispatch('open-modal', 'equivalencia-detalle-create')", false)
+        ->assertSee('Agregar');
+});
+
+it('opens a modal to add a grade on a behavior table', function () {
+    $establecimiento = Establecimiento::factory()->create();
+    $admin = adminOf($establecimiento);
+    $oferta = ofertaDe($establecimiento);
+    $periodo = periodoActivoDe($oferta);
+    $equivalencia = equivalenciaDe($periodo, [
+        'nombre' => 'Comportamiento',
+        'uso' => UsoEquivalencia::Comportamiento,
+    ]);
+
+    $this->actingAs($admin)
+        ->withSession(activeContextSession($oferta, $periodo))
+        ->get(route('Admin.tablas-equivalencias.detalles.index', $equivalencia))
+        ->assertOk()
+        ->assertSee("dispatch('open-modal', 'equivalencia-detalle-create')", false)
+        ->assertSee('Agregar')
+        ->assertSee('Agregar calificación')
+        ->assertSee('Guardar')
+        ->assertSee('Exige observación')
+        ->assertDontSee('<th class="px-4 py-3">Observación</th>', false)
+        ->assertSee('Si la nota es negativa, hay que poner una observación que explique por qué se tiene esa nota.', false);
 });
 
 it('creates an equivalence detail with a numeric range', function () {
@@ -96,7 +121,7 @@ it('redirects back when the minimum is greater than the maximum', function () {
             'activo' => '1',
         ])
         ->assertRedirect(route('Admin.tablas-equivalencias.detalles.index', $equivalencia))
-        ->assertSessionHasErrors(['maximo' => 'El mínimo no puede ser mayor que el máximo.']);
+        ->assertSessionHasErrorsIn('equivalencia-detalle-create', ['maximo' => 'El mínimo no puede ser mayor que el máximo.']);
 
     $this->assertDatabaseCount('equivalencias_detalles', 0);
 });
@@ -216,7 +241,7 @@ it('rejects a behavior letter without a code', function () {
             'activo' => '1',
         ])
         ->assertRedirect(route('Admin.tablas-equivalencias.detalles.index', $equivalencia))
-        ->assertSessionHasErrors(['valor' => 'Escribe el código de la calificación.']);
+        ->assertSessionHasErrorsIn('equivalencia-detalle-create', ['valor' => 'Escribe el código de la calificación.']);
 });
 
 it('rejects a behavior grade without a hierarchical value', function () {
@@ -237,7 +262,7 @@ it('rejects a behavior grade without a hierarchical value', function () {
             'activo' => '1',
         ])
         ->assertRedirect(route('Admin.tablas-equivalencias.detalles.index', $equivalencia))
-        ->assertSessionHasErrors(['jerarquia' => 'Escribe el valor jerárquico. El más alto corresponde al mejor cumplimiento.']);
+        ->assertSessionHasErrorsIn('equivalencia-detalle-create', ['jerarquia' => 'Escribe el valor jerárquico. El más alto corresponde al mejor cumplimiento.']);
 });
 
 it('rejects two behavior grades with the same hierarchical value', function () {
@@ -268,7 +293,7 @@ it('rejects two behavior grades with the same hierarchical value', function () {
             'activo' => '1',
         ])
         ->assertRedirect(route('Admin.tablas-equivalencias.detalles.index', $equivalencia))
-        ->assertSessionHasErrors(['jerarquia' => 'Ese valor jerárquico ya está en la tabla.']);
+        ->assertSessionHasErrorsIn('equivalencia-detalle-create', ['jerarquia' => 'Ese valor jerárquico ya está en la tabla.']);
 });
 
 it('rejects a second behavior table in the same period', function () {

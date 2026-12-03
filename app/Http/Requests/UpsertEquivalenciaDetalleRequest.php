@@ -17,6 +17,13 @@ class UpsertEquivalenciaDetalleRequest extends FormRequest
         return $user !== null && $user->hasRole(Role::Admin);
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->route('detalle') === null) {
+            $this->errorBag = 'equivalencia-detalle-create';
+        }
+    }
+
     /**
      * @return array<string, list<ValidationRule|string>>
      */

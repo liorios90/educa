@@ -206,10 +206,13 @@ describe('index', function () {
         $this->get(route('Docente.comportamiento.index'))
             ->assertSee('Comportamiento')
             ->assertSee('Andrade Luis')
+            ->assertSee("dispatch('open-modal', 'indicador-", false)
+            ->assertSee('Ver información de', false)
             ->assertSee('Autoconocimiento')
             ->assertSee('Manejo de conflictos')
-            ->assertSee('Siempre')
+            ->assertSeeInOrder(['Siempre', 'Andrade Luis'])
             ->assertSee('Nunca')
+            ->assertDontSee('S — Siempre', false)
             ->assertSee('no modifica el promedio');
     });
 

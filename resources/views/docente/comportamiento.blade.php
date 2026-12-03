@@ -58,6 +58,16 @@
                                     <input type="hidden" name="establecimiento_asignatura_id" value="{{ $contexto->asignatura->id }}">
                                     <input type="hidden" name="establecimiento_periodo_ciclo_id" value="{{ $contexto->ciclo->id }}">
 
+                                    <ul class="flex flex-col gap-1 text-sm leading-6 text-slate-600">
+                                        @foreach ($registro['escala'] as $escala)
+                                            <li>
+                                                <span class="font-semibold text-slate-800">{{ $escala['codigo'] }}</span>
+                                                <span class="font-semibold text-slate-800">{{ $escala['nombre'] }}</span>
+                                                {{ $escala['descripcion'] }}
+                                            </li>
+                                        @endforeach
+                                    </ul>
+
                                     <div class="overflow-x-auto rounded-lg border border-slate-200">
                                         <table class="min-w-full divide-y divide-slate-200 text-sm">
                                             <thead class="bg-slate-50">
@@ -65,9 +75,15 @@
                                                     <th scope="col" class="sticky left-0 z-10 w-12 bg-slate-50 px-4 py-3 text-left font-semibold text-slate-700">Nº</th>
                                                     <th scope="col" class="sticky left-12 z-10 bg-slate-50 px-4 py-3 text-left font-semibold text-slate-700">Estudiante</th>
                                                     @foreach ($registro['indicadores'] as $indicador)
-                                                        <th scope="col" class="min-w-56 px-4 py-3 text-left font-semibold text-slate-700" title="{{ $indicador['descripcion'] }}">
-                                                            <span class="block text-xs font-semibold uppercase tracking-wide text-indigo-700">{{ $indicador['codigo'] }}</span>
-                                                            <span class="mt-1 block font-medium normal-case tracking-normal text-slate-700">{{ $indicador['descripcion'] }}</span>
+                                                        <th scope="col" class="px-4 py-3 text-left font-semibold text-slate-700">
+                                                            <button
+                                                                type="button"
+                                                                class="rounded-md bg-indigo-50 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-700 hover:bg-indigo-100"
+                                                                x-on:click="$dispatch('open-modal', 'indicador-{{ $indicador['id'] }}')"
+                                                                aria-label="Ver información de {{ $indicador['codigo'] }}"
+                                                            >
+                                                                {{ $indicador['codigo'] }}
+                                                            </button>
                                                         </th>
                                                     @endforeach
                                                 </tr>
@@ -89,12 +105,12 @@
                                                                     id="calificacion-{{ $alumno['id'] }}-{{ $indicador['id'] }}"
                                                                     name="comportamientos[{{ $alumno['id'] }}][{{ $indicador['id'] }}][calificacion]"
                                                                     x-model="calificacion"
-                                                                    class="block w-full min-w-52 rounded-md border-gray-300 py-1.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                                    class="block w-16 rounded-md border-gray-300 py-1.5 text-center text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                                                     required
                                                                 >
-                                                                    <option value="">Calificación</option>
+                                                                    <option value="">—</option>
                                                                     @foreach ($registro['escala'] as $escala)
-                                                                        <option value="{{ $escala['id'] }}">{{ $escala['codigo'] }} — {{ $escala['nombre'] }}</option>
+                                                                        <option value="{{ $escala['id'] }}">{{ $escala['codigo'] }}</option>
                                                                     @endforeach
                                                                 </select>
                                                                 <x-input-error class="mt-1" :messages="$errors->get('comportamientos.'.$alumno['id'].'.'.$indicador['id'].'.calificacion')" />
@@ -105,7 +121,7 @@
                                                                         name="comportamientos[{{ $alumno['id'] }}][{{ $indicador['id'] }}][observacion]"
                                                                         rows="2"
                                                                         maxlength="500"
-                                                                        class="block w-full min-w-52 rounded-md border-gray-300 py-1.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                                        class="block w-40 rounded-md border-gray-300 py-1.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                                                     >{{ $observacionActual }}</textarea>
                                                                     <x-input-error class="mt-1" :messages="$errors->get('comportamientos.'.$alumno['id'].'.'.$indicador['id'].'.observacion')" />
                                                                 </div>
@@ -116,17 +132,17 @@
                                             </tbody>
                                         </table>
                                     </div>
-                                    <ul class="flex flex-col gap-1 text-xs leading-5 text-slate-500">
-                                        @foreach ($registro['escala'] as $escala)
-                                            <li>
-                                                @if ($escala['jerarquia'])
-                                                    <span class="font-semibold text-slate-700">{{ $escala['jerarquia'] }}.</span>
-                                                @endif
-                                                <span class="font-semibold text-slate-700">{{ $escala['codigo'] }}.</span>
-                                                {{ $escala['descripcion'] ?: $escala['nombre'] }}
-                                            </li>
-                                        @endforeach
-                                    </ul>
+                                    @foreach ($registro['indicadores'] as $indicador)
+                                        <x-modal name="indicador-{{ $indicador['id'] }}" maxWidth="lg" focusable>
+                                            <div class="p-6">
+                                                <h3 class="text-lg font-semibold text-slate-900">{{ $indicador['codigo'] }}</h3>
+                                                <p class="mt-3 text-sm leading-6 text-slate-600">{{ $indicador['descripcion'] }}</p>
+                                                <div class="mt-6 flex justify-end">
+                                                    <x-secondary-button type="button" x-on:click="$dispatch('close-modal', 'indicador-{{ $indicador['id'] }}')">Cerrar</x-secondary-button>
+                                                </div>
+                                            </div>
+                                        </x-modal>
+                                    @endforeach
                                     <div class="flex justify-end">
                                         <x-primary-button>Guardar comportamiento</x-primary-button>
                                     </div>

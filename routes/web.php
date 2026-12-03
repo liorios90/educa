@@ -122,6 +122,11 @@ Route::middleware(['auth', 'verified', 'role:Padre|Alumno'])->group(function () 
     Route::get('/notas/asistencia', [LibretaFamiliarController::class, 'asistencia'])->name('notas.asistencia');
 });
 
+Route::middleware(['auth', 'verified', 'role:Padre'])->group(function () {
+    Route::get('/notas/tareas/{tarea}', [LibretaFamiliarController::class, 'tarea'])->name('notas.tareas.show');
+    Route::get('/notas/tareas/{tarea}/archivo', [LibretaFamiliarController::class, 'archivoTarea'])->name('notas.tareas.archivo');
+});
+
 Route::middleware(['auth', 'verified', 'role:Alumno'])
     ->prefix('mis-tareas')
     ->name('alumno.tareas.')

@@ -8,12 +8,15 @@ use App\Models\Alumno;
 use App\Models\EstablecimientoAula;
 use App\Models\EstablecimientoMatricula;
 use App\Models\EstablecimientoPeriodo;
+use App\Models\EstablecimientoTarea;
 use App\Models\User;
 use App\Services\LibretaAula;
 use App\Services\LibretaFamiliar;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LibretaFamiliarController extends Controller
 {
@@ -70,6 +73,28 @@ class LibretaFamiliarController extends Controller
         ]);
     }
 
+    public function tarea(Request $request, EstablecimientoTarea $tarea): View
+    {
+        $contexto = $this->tareaVisible($request, $tarea);
+        $tarea->load(['asignatura.asignatura', 'asignatura.asignaturaPropia', 'ciclo']);
+
+        return view('notas.tarea', [
+            ...$this->datosComunes($contexto),
+            'tarea' => $tarea,
+        ]);
+    }
+
+    public function archivoTarea(Request $request, EstablecimientoTarea $tarea): StreamedResponse
+    {
+        $this->tareaVisible($request, $tarea);
+        abort_if($tarea->contenido_path === null || ! Storage::disk('local')->exists($tarea->contenido_path), 404);
+
+        return Storage::disk('local')->download(
+            $tarea->contenido_path,
+            $tarea->contenido_nombre ?: 'contenido',
+        );
+    }
+
     /**
      * @return array{
      *     user: User,
@@ -98,6 +123,29 @@ class LibretaFamiliarController extends Controller
             'periodo' => $matricula?->periodo ?? $matricula?->aula?->periodo,
             'matricula' => $matricula,
         ];
+    }
+
+    /**
+     * @return array{
+     *     user: User,
+     *     alumnos: Collection<int, Alumno>,
+     *     alumno: ?Alumno,
+     *     aula: ?EstablecimientoAula,
+     *     periodo: ?EstablecimientoPeriodo,
+     *     matricula: ?EstablecimientoMatricula
+     * }
+     */
+    private function tareaVisible(Request $request, EstablecimientoTarea $tarea): array
+    {
+        $contexto = $this->contexto($request);
+        $alumno = $contexto['alumno'];
+
+        abort_if($alumno === null, 404);
+        abort_unless((int) $tarea->establecimiento_id === (int) $contexto['user']->establecimiento_id, 404);
+        abort_unless($this->familiar->venceEstaSemana($tarea), 404);
+        abort_unless($tarea->destinatarios()->where('alumno_id', $alumno->id)->exists(), 404);
+
+        return $contexto;
     }
 
     private function filtroAsistencia(Request $request): ?EstadoAsistencia

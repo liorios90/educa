@@ -91,9 +91,44 @@
                             <a href="{{ route('notas.comportamiento', ['alumno_id' => $hijo['id']]) }}" class="text-sm font-medium text-indigo-700 hover:text-indigo-900">Comportamiento</a>
                             <a href="{{ route('notas.asistencia', ['alumno_id' => $hijo['id']]) }}" class="text-sm font-medium text-indigo-700 hover:text-indigo-900">Asistencia</a>
                         </div>
+                        <div class="mt-4 flex flex-col gap-2 border-t border-slate-100 pt-4">
+                            <p class="text-sm font-medium text-slate-700">Tareas que vencen esta semana</p>
+                            @if ($hijo['tareas'] === [])
+                                <p class="text-sm text-slate-500">Sin tareas que venzan esta semana.</p>
+                            @else
+                                @foreach ($hijo['tareas'] as $tarea)
+                                    <a href="{{ route('notas.tareas.show', ['tarea' => $tarea['id'], 'alumno_id' => $hijo['id']]) }}" class="flex flex-col gap-1 rounded-xl border border-slate-200 px-3 py-2 transition hover:border-indigo-300 hover:bg-indigo-50">
+                                        <p class="text-sm font-semibold text-slate-800">{{ $tarea['nombre'] }}</p>
+                                        <p class="text-sm text-slate-500">{{ $tarea['asignatura'] }} · Vence el {{ $tarea['vence'] }}</p>
+                                    </a>
+                                @endforeach
+                            @endif
+                        </div>
                     </article>
                 @endforeach
             </div>
         @endif
+    </section>
+@endif
+
+@if ($tareasSemana !== null)
+    <section class="mt-6">
+        <article class="rounded-2xl border border-slate-200 bg-white px-5 py-6 shadow-sm">
+            <h2 class="text-lg font-semibold text-slate-800">Tareas de esta semana</h2>
+            @if ($tareasSemana->isEmpty())
+                <p class="mt-3 text-sm text-slate-500">No tienes tareas que venzan esta semana.</p>
+            @else
+                <ul class="mt-4 flex flex-col gap-3">
+                    @foreach ($tareasSemana as $tarea)
+                        <li>
+                            <a href="{{ route('alumno.tareas.show', $tarea['id']) }}" class="block rounded-xl border border-slate-200 px-4 py-3 transition hover:border-indigo-300 hover:bg-indigo-50">
+                                <p class="text-sm font-semibold text-slate-800">{{ $tarea['nombre'] }}</p>
+                                <p class="mt-1 text-sm text-slate-500">{{ $tarea['asignatura'] }} · Vence el {{ $tarea['vence'] }}</p>
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </article>
     </section>
 @endif

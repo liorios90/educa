@@ -9,9 +9,11 @@ use App\Models\EstablecimientoAsistencia;
 use App\Models\EstablecimientoAula;
 use App\Models\EstablecimientoComportamiento;
 use App\Models\EstablecimientoMatricula;
+use App\Models\EstablecimientoTarea;
 use App\Models\Padre;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 class LibretaFamiliar
@@ -160,6 +162,54 @@ class LibretaFamiliar
         return [
             'resumen' => $resumen,
             'filas' => $filas,
+        ];
+    }
+
+    /**
+     * @param  list<int>  $alumnoIds
+     * @return Collection<int, EstablecimientoTarea>
+     */
+    public function tareasQueVencenEstaSemana(User $user, array $alumnoIds): Collection
+    {
+        if ($alumnoIds === []) {
+            return collect();
+        }
+
+        [$inicio, $fin] = $this->limitesDeLaSemana();
+
+        return EstablecimientoTarea::query()
+            ->with([
+                'asignatura.asignatura',
+                'asignatura.asignaturaPropia',
+                'destinatarios' => fn ($query) => $query->whereIn('alumno_id', $alumnoIds),
+            ])
+            ->where('establecimiento_id', $user->establecimiento_id)
+            ->whereHas('destinatarios', fn ($query) => $query->whereIn('alumno_id', $alumnoIds))
+            ->whereDate('fecha_fin', '>=', $inicio)
+            ->whereDate('fecha_fin', '<=', $fin)
+            ->orderBy('fecha_fin')
+            ->orderBy('id')
+            ->get();
+    }
+
+    public function venceEstaSemana(EstablecimientoTarea $tarea): bool
+    {
+        [$inicio, $fin] = $this->limitesDeLaSemana();
+        $vence = $tarea->fecha_fin?->toDateString();
+
+        return $vence !== null && $vence >= $inicio && $vence <= $fin;
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function limitesDeLaSemana(): array
+    {
+        $hoy = now();
+
+        return [
+            $hoy->copy()->startOfWeek(Carbon::MONDAY)->toDateString(),
+            $hoy->copy()->endOfWeek(Carbon::SUNDAY)->toDateString(),
         ];
     }
 }

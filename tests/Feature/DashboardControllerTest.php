@@ -5,6 +5,55 @@ use App\Models\Establecimiento;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 
+it('shows a card for each child on the parent home and opens that child grades', function () {
+    $escenario = escenarioLibreta();
+    $primero = alumnoDelEstablecimiento($escenario['establecimiento'], 'Aldaz');
+    $segundo = alumnoDelEstablecimiento($escenario['establecimiento'], 'Benítez');
+    matricularAlumnoLibreta($escenario['aula'], $primero);
+    matricularAlumnoLibreta($escenario['aula'], $segundo);
+    alumnoDelEstablecimiento($escenario['establecimiento'], 'Paz');
+    $padre = cuentaPadreDe($escenario['establecimiento'], $primero, $segundo);
+
+    $this->actingAs($padre)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('Mis hijos')
+        ->assertSee('Aldaz Ana')
+        ->assertSee('Benítez Ana')
+        ->assertSee('8vo Básica A')
+        ->assertSee('Ver notas')
+        ->assertSee(route('notas.index', ['alumno_id' => $primero->id]), false)
+        ->assertSee(route('notas.index', ['alumno_id' => $segundo->id]), false)
+        ->assertDontSee('Paz');
+
+    $this->actingAs($padre)
+        ->get(route('notas.index', ['alumno_id' => $primero->id]))
+        ->assertOk()
+        ->assertSee('Aldaz Ana')
+        ->assertSee('Consultando');
+});
+
+it('explains on inicio when a parent has no linked children', function () {
+    $establecimiento = Establecimiento::factory()->create();
+    $padre = cuentaPadreDe($establecimiento);
+
+    $this->actingAs($padre)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('Mis hijos')
+        ->assertSee('No encontramos un estudiante vinculado a tu cuenta. Comunícate con el colegio para revisar el registro.');
+});
+
+it('does not show children cards on inicio for an administrator', function () {
+    $admin = adminOf(Establecimiento::factory()->create(['nombre' => 'UE Los Andes']));
+
+    $this->actingAs($admin)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('UE Los Andes')
+        ->assertDontSee('Mis hijos');
+});
+
 it('redirects guests from the dashboard to login', function () {
     $this->get(route('dashboard'))
         ->assertRedirect(route('login'));

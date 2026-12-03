@@ -6,8 +6,11 @@ use App\Auth\ActiveOferta;
 use App\Auth\ActivePeriodo;
 use App\Auth\ActiveRole;
 use App\Enums\Role;
+use App\Models\Alumno;
 use App\Models\Establecimiento;
 use App\Models\User;
+use App\Services\LibretaFamiliar;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\Component;
@@ -21,6 +24,7 @@ class EstablecimientoInicio extends Component
         private ActiveRole $activeRole,
         private ActiveOferta $activeOferta,
         private ActivePeriodo $activePeriodo,
+        private LibretaFamiliar $familiar,
     ) {}
 
     public static function sistemasLogoUrl(): ?string
@@ -44,6 +48,7 @@ class EstablecimientoInicio extends Component
                 'logoUrl' => self::sistemasLogoUrl(),
                 'ofertaLabel' => null,
                 'periodoLabel' => null,
+                'hijos' => null,
             ]);
         }
 
@@ -63,6 +68,28 @@ class EstablecimientoInicio extends Component
             'logoUrl' => $establecimiento instanceof Establecimiento ? $establecimiento->logoUrl() : null,
             'ofertaLabel' => $oferta?->etiqueta(),
             'periodoLabel' => $periodo?->nombre,
+            'hijos' => $user instanceof User && $activeRole === Role::Padre
+                ? $this->hijosDe($user)
+                : null,
         ]);
+    }
+
+    /**
+     * @return Collection<int, array{id: int, nombre: string, aula: ?string}>
+     */
+    private function hijosDe(User $user): Collection
+    {
+        return $this->familiar->alumnosDe($user)
+            ->map(function (Alumno $alumno) use ($user): array {
+                $matricula = $this->familiar->matriculaActiva($alumno, $user);
+                $nombre = trim(($alumno->persona?->apellidos ?? '').' '.($alumno->persona?->nombres ?? ''));
+
+                return [
+                    'id' => (int) $alumno->id,
+                    'nombre' => $nombre !== '' ? $nombre : 'Estudiante',
+                    'aula' => $matricula?->aula?->etiqueta(),
+                ];
+            })
+            ->values();
     }
 }

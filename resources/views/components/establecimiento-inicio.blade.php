@@ -70,3 +70,29 @@
         </div>
     </div>
 @endif
+
+@if ($hijos !== null)
+    <section class="mt-6">
+        <h2 class="text-lg font-semibold text-slate-800">Mis hijos</h2>
+        @if ($hijos->isEmpty())
+            <p class="mt-3 rounded-2xl border border-slate-200 bg-white px-6 py-8 text-center text-slate-500">
+                No encontramos un estudiante vinculado a tu cuenta. Comunícate con el colegio para revisar el registro.
+            </p>
+        @else
+            <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                @foreach ($hijos as $hijo)
+                    <a
+                        href="{{ route('notas.index', ['alumno_id' => $hijo['id']]) }}"
+                        class="flex flex-col rounded-2xl border border-slate-200 bg-white px-5 py-6 shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50"
+                    >
+                        <p class="text-base font-semibold text-slate-800">{{ $hijo['nombre'] }}</p>
+                        @if (filled($hijo['aula']))
+                            <p class="mt-1 text-sm text-slate-500">{{ $hijo['aula'] }}</p>
+                        @endif
+                        <p class="mt-4 text-sm font-medium text-indigo-700">Ver notas</p>
+                    </a>
+                @endforeach
+            </div>
+        @endif
+    </section>
+@endif

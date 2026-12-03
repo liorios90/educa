@@ -81,16 +81,17 @@
         @else
             <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 @foreach ($hijos as $hijo)
-                    <a
-                        href="{{ route('notas.index', ['alumno_id' => $hijo['id']]) }}"
-                        class="flex flex-col rounded-2xl border border-slate-200 bg-white px-5 py-6 shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50"
-                    >
+                    <article class="flex flex-col rounded-2xl border border-slate-200 bg-white px-5 py-6 shadow-sm">
                         <p class="text-base font-semibold text-slate-800">{{ $hijo['nombre'] }}</p>
                         @if (filled($hijo['aula']))
                             <p class="mt-1 text-sm text-slate-500">{{ $hijo['aula'] }}</p>
                         @endif
-                        <p class="mt-4 text-sm font-medium text-indigo-700">Ver notas</p>
-                    </a>
+                        <div class="mt-4 flex flex-col gap-2">
+                            <a href="{{ route('notas.index', ['alumno_id' => $hijo['id']]) }}" class="text-sm font-medium text-indigo-700 hover:text-indigo-900">Ver notas</a>
+                            <a href="{{ route('notas.comportamiento', ['alumno_id' => $hijo['id']]) }}" class="text-sm font-medium text-indigo-700 hover:text-indigo-900">Comportamiento</a>
+                            <a href="{{ route('notas.asistencia', ['alumno_id' => $hijo['id']]) }}" class="text-sm font-medium text-indigo-700 hover:text-indigo-900">Asistencia</a>
+                        </div>
+                    </article>
                 @endforeach
             </div>
         @endif

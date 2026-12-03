@@ -22,8 +22,12 @@ it('shows a card for each child on the parent home and opens that child grades',
         ->assertSee('Benítez Ana')
         ->assertSee('8vo Básica A')
         ->assertSee('Ver notas')
+        ->assertSee('Comportamiento')
+        ->assertSee('Asistencia')
         ->assertSee(route('notas.index', ['alumno_id' => $primero->id]), false)
         ->assertSee(route('notas.index', ['alumno_id' => $segundo->id]), false)
+        ->assertSee(route('notas.comportamiento', ['alumno_id' => $primero->id]), false)
+        ->assertSee(route('notas.asistencia', ['alumno_id' => $primero->id]), false)
         ->assertDontSee('Paz');
 
     $this->actingAs($padre)

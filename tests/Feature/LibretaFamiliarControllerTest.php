@@ -1,7 +1,15 @@
 <?php
 
+use App\Enums\EstadoAsistencia;
+use App\Enums\MotivoJustificacionAsistencia;
 use App\Enums\Role;
+use App\Enums\UsoEquivalencia;
+use App\Models\Equivalencia;
+use App\Models\EquivalenciaDetalle;
 use App\Models\Establecimiento;
+use App\Models\EstablecimientoAsistencia;
+use App\Models\EstablecimientoComportamiento;
+use App\Models\Sys_CriterioComportamiento;
 use App\Models\User;
 use Database\Seeders\NavigationSeeder;
 
@@ -214,3 +222,208 @@ it('shows the grades link to parents and students', function () {
         ->assertSee('Notas')
         ->assertSee(route('notas.index'), false);
 });
+
+it('lets a parent open the behavior recorded for the selected child', function () {
+    $escenario = escenarioLibreta();
+    $hijo = alumnoDelEstablecimiento($escenario['establecimiento'], 'Aldaz');
+    $companero = alumnoDelEstablecimiento($escenario['establecimiento'], 'Benítez');
+    matricularAlumnoLibreta($escenario['aula'], $hijo);
+    matricularAlumnoLibreta($escenario['aula'], $companero);
+    $padre = cuentaPadreDe($escenario['establecimiento'], $hijo);
+    $equivalencia = Equivalencia::query()->create([
+        'establecimiento_periodo_id' => $escenario['periodo']->id,
+        'nombre' => 'Frecuencia',
+        'uso' => UsoEquivalencia::Comportamiento,
+        'activo' => true,
+    ]);
+    $detalle = EquivalenciaDetalle::query()->create([
+        'equivalencia_id' => $equivalencia->id,
+        'nombre' => 'Siempre',
+        'valor' => 'A',
+        'jerarquia' => 1,
+        'activo' => true,
+    ]);
+    $criterio = Sys_CriterioComportamiento::factory()->create([
+        'descripcion' => 'Empatía en el aula',
+    ]);
+    $ajeno = Sys_CriterioComportamiento::factory()->create([
+        'descripcion' => 'Respeto ajeno',
+    ]);
+    EstablecimientoComportamiento::query()->create([
+        'establecimiento_id' => $escenario['establecimiento']->id,
+        'alumno_id' => $hijo->id,
+        'establecimiento_aula_id' => $escenario['aula']->id,
+        'establecimiento_asignatura_id' => $escenario['malla']->id,
+        'establecimiento_periodo_ciclo_id' => $escenario['ciclo']->id,
+        'criterio_comportamiento_id' => $criterio->id,
+        'equivalencia_detalle_id' => $detalle->id,
+        'observacion' => 'Participa en clase',
+    ]);
+    EstablecimientoComportamiento::query()->create([
+        'establecimiento_id' => $escenario['establecimiento']->id,
+        'alumno_id' => $companero->id,
+        'establecimiento_aula_id' => $escenario['aula']->id,
+        'establecimiento_asignatura_id' => $escenario['malla']->id,
+        'establecimiento_periodo_ciclo_id' => $escenario['ciclo']->id,
+        'criterio_comportamiento_id' => $ajeno->id,
+        'equivalencia_detalle_id' => $detalle->id,
+        'observacion' => 'Registro de otro estudiante',
+    ]);
+
+    $this->actingAs($padre)
+        ->get(route('notas.comportamiento'))
+        ->assertOk()
+        ->assertSee('Comportamiento')
+        ->assertSee('Aldaz Ana')
+        ->assertSee('Primer quimestre')
+        ->assertSee('Matemática')
+        ->assertSee('Empatía en el aula')
+        ->assertSee('A Siempre')
+        ->assertSee('Participa en clase')
+        ->assertDontSee('Respeto ajeno')
+        ->assertDontSee('Registro de otro estudiante');
+
+    $this->actingAs($padre)
+        ->get(route('notas.comportamiento', ['alumno_id' => $companero->id]))
+        ->assertNotFound();
+});
+
+it('lets a parent open the attendance recorded for the selected child', function () {
+    $escenario = escenarioLibreta();
+    $hijo = alumnoDelEstablecimiento($escenario['establecimiento'], 'Aldaz');
+    $companero = alumnoDelEstablecimiento($escenario['establecimiento'], 'Benítez');
+    matricularAlumnoLibreta($escenario['aula'], $hijo);
+    matricularAlumnoLibreta($escenario['aula'], $companero);
+    $padre = cuentaPadreDe($escenario['establecimiento'], $hijo);
+    EstablecimientoAsistencia::query()->create([
+        'establecimiento_id' => $escenario['establecimiento']->id,
+        'alumno_id' => $hijo->id,
+        'establecimiento_aula_id' => $escenario['aula']->id,
+        'establecimiento_asignatura_id' => $escenario['malla']->id,
+        'fecha' => '2026-10-01',
+        'estado' => EstadoAsistencia::Falta,
+    ]);
+    EstablecimientoAsistencia::query()->create([
+        'establecimiento_id' => $escenario['establecimiento']->id,
+        'alumno_id' => $hijo->id,
+        'establecimiento_aula_id' => $escenario['aula']->id,
+        'fecha' => '2026-10-02',
+        'estado' => EstadoAsistencia::Justificada,
+        'justificacion' => MotivoJustificacionAsistencia::CertificadoMedico,
+    ]);
+    EstablecimientoAsistencia::query()->create([
+        'establecimiento_id' => $escenario['establecimiento']->id,
+        'alumno_id' => $companero->id,
+        'establecimiento_aula_id' => $escenario['aula']->id,
+        'fecha' => '2026-11-15',
+        'estado' => EstadoAsistencia::Falta,
+    ]);
+
+    $this->actingAs($padre)
+        ->get(route('notas.asistencia'))
+        ->assertOk()
+        ->assertSee('Asistencia')
+        ->assertSee('Aldaz Ana')
+        ->assertSee('01/10/2026')
+        ->assertSee('Falta injustificada')
+        ->assertSee('Matemática')
+        ->assertSee('02/10/2026')
+        ->assertSee('Falta justificada')
+        ->assertSee('Jornada')
+        ->assertSee('Certificado médico')
+        ->assertSee('Faltas injustificadas')
+        ->assertDontSee('15/11/2026');
+
+    $this->actingAs($padre)
+        ->get(route('notas.asistencia', ['alumno_id' => $companero->id]))
+        ->assertNotFound();
+});
+
+it('filters a child attendance by unjustified absences, justified absences, or tardiness', function () {
+    $escenario = escenarioLibreta();
+    $hijo = alumnoDelEstablecimiento($escenario['establecimiento'], 'Aldaz');
+    matricularAlumnoLibreta($escenario['aula'], $hijo);
+    $padre = cuentaPadreDe($escenario['establecimiento'], $hijo);
+
+    foreach ([
+        ['2026-10-01', EstadoAsistencia::Falta, null],
+        ['2026-10-02', EstadoAsistencia::Justificada, MotivoJustificacionAsistencia::CertificadoMedico],
+        ['2026-10-03', EstadoAsistencia::Atraso, null],
+        ['2026-10-04', EstadoAsistencia::Presente, null],
+    ] as [$fecha, $estado, $justificacion]) {
+        EstablecimientoAsistencia::query()->create([
+            'establecimiento_id' => $escenario['establecimiento']->id,
+            'alumno_id' => $hijo->id,
+            'establecimiento_aula_id' => $escenario['aula']->id,
+            'fecha' => $fecha,
+            'estado' => $estado,
+            'justificacion' => $justificacion,
+        ]);
+    }
+
+    $this->actingAs($padre)
+        ->get(route('notas.asistencia', ['estado' => 'falta']))
+        ->assertOk()
+        ->assertSee('Mostrando solo faltas injustificadas')
+        ->assertSee('01/10/2026')
+        ->assertSee('Ver todas')
+        ->assertDontSee('02/10/2026')
+        ->assertDontSee('03/10/2026')
+        ->assertDontSee('04/10/2026');
+
+    $this->actingAs($padre)
+        ->get(route('notas.asistencia', ['estado' => 'justificada']))
+        ->assertOk()
+        ->assertSee('02/10/2026')
+        ->assertSee('Certificado médico')
+        ->assertDontSee('01/10/2026')
+        ->assertDontSee('03/10/2026');
+
+    $this->actingAs($padre)
+        ->get(route('notas.asistencia', ['estado' => 'atraso']))
+        ->assertOk()
+        ->assertSee('03/10/2026')
+        ->assertSee('Atraso')
+        ->assertDontSee('01/10/2026')
+        ->assertDontSee('04/10/2026');
+
+    $this->actingAs($padre)
+        ->get(route('notas.asistencia', ['estado' => 'presente']))
+        ->assertOk()
+        ->assertSee('01/10/2026')
+        ->assertSee('04/10/2026')
+        ->assertDontSee('Mostrando solo');
+});
+
+it('explains when the selected child has no behavior or attendance yet', function () {
+    $escenario = escenarioLibreta();
+    $hijo = alumnoDelEstablecimiento($escenario['establecimiento'], 'Aldaz');
+    matricularAlumnoLibreta($escenario['aula'], $hijo);
+    $padre = cuentaPadreDe($escenario['establecimiento'], $hijo);
+
+    $this->actingAs($padre)
+        ->get(route('notas.comportamiento'))
+        ->assertOk()
+        ->assertSee('Todavía no hay comportamiento registrado para este estudiante.');
+
+    $this->actingAs($padre)
+        ->get(route('notas.asistencia'))
+        ->assertOk()
+        ->assertSee('Todavía no hay asistencia registrada para este estudiante.');
+});
+
+it('forbids other roles from opening family behavior and attendance', function (User $user) {
+    $this->actingAs($user)
+        ->get(route('notas.comportamiento'))
+        ->assertForbidden();
+
+    $this->actingAs($user)
+        ->get(route('notas.asistencia'))
+        ->assertForbidden();
+})->with([
+    'administrator' => fn () => adminOf(Establecimiento::factory()->create()),
+    'secretary' => fn () => secretariaOf(Establecimiento::factory()->create()),
+    'teacher' => fn () => assignRole(User::factory()->create([
+        'establecimiento_id' => Establecimiento::factory()->create()->id,
+    ]), Role::Docente),
+]);

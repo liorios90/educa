@@ -116,9 +116,11 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
-Route::middleware(['auth', 'verified', 'role:Padre|Alumno'])
-    ->get('/notas', [LibretaFamiliarController::class, 'index'])
-    ->name('notas.index');
+Route::middleware(['auth', 'verified', 'role:Padre|Alumno'])->group(function () {
+    Route::get('/notas', [LibretaFamiliarController::class, 'index'])->name('notas.index');
+    Route::get('/notas/comportamiento', [LibretaFamiliarController::class, 'comportamiento'])->name('notas.comportamiento');
+    Route::get('/notas/asistencia', [LibretaFamiliarController::class, 'asistencia'])->name('notas.asistencia');
+});
 
 Route::middleware(['auth', 'verified', 'role:Alumno'])
     ->prefix('mis-tareas')

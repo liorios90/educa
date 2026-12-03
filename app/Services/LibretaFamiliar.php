@@ -2,8 +2,12 @@
 
 namespace App\Services;
 
+use App\Enums\EstadoAsistencia;
 use App\Enums\Role;
 use App\Models\Alumno;
+use App\Models\EstablecimientoAsistencia;
+use App\Models\EstablecimientoAula;
+use App\Models\EstablecimientoComportamiento;
 use App\Models\EstablecimientoMatricula;
 use App\Models\Padre;
 use App\Models\User;
@@ -88,5 +92,74 @@ class LibretaFamiliar
             ->whereHas('periodo', fn ($query) => $query->activo())
             ->orderByDesc('id')
             ->first();
+    }
+
+    /**
+     * @return Collection<int, array{ciclo: string, asignatura: string, criterio: string, valor: string, observacion: ?string}>
+     */
+    public function comportamientoDe(Alumno $alumno, EstablecimientoAula $aula): Collection
+    {
+        return EstablecimientoComportamiento::query()
+            ->with(['detalle', 'criterio', 'ciclo', 'asignatura.asignatura', 'asignatura.asignaturaPropia'])
+            ->where('alumno_id', $alumno->id)
+            ->where('establecimiento_id', $aula->establecimiento_id)
+            ->where('establecimiento_aula_id', $aula->id)
+            ->get()
+            ->sortBy(fn (EstablecimientoComportamiento $registro): string => sprintf(
+                '%05d-%s-%010d',
+                (int) ($registro->ciclo?->orden ?? 0),
+                (string) ($registro->criterio?->codigo ?? ''),
+                (int) $registro->id,
+            ))
+            ->map(fn (EstablecimientoComportamiento $registro): array => [
+                'ciclo' => $registro->ciclo?->nombre ?? 'Periodo',
+                'asignatura' => $registro->asignatura?->nombre() ?? 'Aula',
+                'criterio' => $registro->criterio?->descripcion ?? 'Criterio',
+                'valor' => trim(((string) ($registro->detalle?->valor ?? '')).' '.((string) ($registro->detalle?->nombre ?? ''))),
+                'observacion' => $registro->observacion,
+            ])
+            ->values();
+    }
+
+    /**
+     * @return array{
+     *     resumen: array{presentes: int, faltas: int, justificadas: int, atrasos: int},
+     *     filas: list<array{fecha: string, estado: string, clave: string, lugar: string, justificacion: ?string}>
+     * }
+     */
+    public function asistenciaDe(Alumno $alumno, EstablecimientoAula $aula): array
+    {
+        $registros = EstablecimientoAsistencia::query()
+            ->with(['asignatura.asignatura', 'asignatura.asignaturaPropia'])
+            ->where('alumno_id', $alumno->id)
+            ->where('establecimiento_id', $aula->establecimiento_id)
+            ->where('establecimiento_aula_id', $aula->id)
+            ->orderByDesc('fecha')
+            ->orderByDesc('id')
+            ->get();
+        $resumen = ['presentes' => 0, 'faltas' => 0, 'justificadas' => 0, 'atrasos' => 0];
+        $filas = [];
+
+        foreach ($registros as $registro) {
+            match ($registro->estado) {
+                EstadoAsistencia::Presente => $resumen['presentes']++,
+                EstadoAsistencia::Falta => $resumen['faltas']++,
+                EstadoAsistencia::Justificada => $resumen['justificadas']++,
+                EstadoAsistencia::Atraso => $resumen['atrasos']++,
+            };
+
+            $filas[] = [
+                'fecha' => $registro->fecha?->format('d/m/Y') ?? '',
+                'estado' => $registro->estado?->etiquetaRegistro() ?? '',
+                'clave' => $registro->estado?->value ?? '',
+                'lugar' => $registro->asignatura?->nombre() ?? 'Jornada',
+                'justificacion' => $registro->justificacion?->label(),
+            ];
+        }
+
+        return [
+            'resumen' => $resumen,
+            'filas' => $filas,
+        ];
     }
 }

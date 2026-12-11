@@ -95,6 +95,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('/menu/{navigationItem}', [NavigationHubController::class, 'show'])->name('navigation.hub');
     Route::get('/reportes', [ReportRunController::class, 'index'])->name('reports.index');
+    Route::get('/reportes/informes/{informeDiseno}', [ReportRunController::class, 'informe'])
+        ->whereNumber('informeDiseno')
+        ->name('reports.informes.show');
     Route::get('/reportes/{reportDefinition}/pdf', [ReportRunController::class, 'pdf'])
         ->middleware('throttle:20,1')
         ->name('reports.pdf');

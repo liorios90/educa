@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\EstablecimientoPeriodoConfiguracionGradoControlle
 use App\Http\Controllers\Admin\GrupoAsignaturaController;
 use App\Http\Controllers\Admin\HabilidadesCivicaController;
 use App\Http\Controllers\Admin\HorarioClaseController;
+use App\Http\Controllers\Admin\InformeDisenoController;
 use App\Http\Controllers\Admin\ProcesoCierresController;
 use App\Http\Controllers\Admin\ProgramaAcademicoController;
 use App\Http\Controllers\Admin\TipoInsumoController;
@@ -119,6 +120,12 @@ Route::middleware(['auth', 'verified', 'role:Admin'])
         Route::get('docentes', [DocenteController::class, 'index'])->name('docentes');
         Route::get('docentes/{empleado}/areas', [DocenteController::class, 'areas'])->name('docentes.areas');
         Route::patch('docentes/{empleado}', [DocenteController::class, 'update'])->name('docentes.update');
+        Route::get('informes', [InformeDisenoController::class, 'index'])->name('informes.index');
+        Route::get('informes/crear', [InformeDisenoController::class, 'create'])->name('informes.create');
+        Route::post('informes', [InformeDisenoController::class, 'store'])->name('informes.store');
+        Route::get('informes/{informeDiseno}/editar', [InformeDisenoController::class, 'edit'])->name('informes.edit')->whereNumber('informeDiseno');
+        Route::put('informes/{informeDiseno}', [InformeDisenoController::class, 'update'])->name('informes.update')->whereNumber('informeDiseno');
+        Route::delete('informes/{informeDiseno}', [InformeDisenoController::class, 'destroy'])->name('informes.destroy')->whereNumber('informeDiseno');
 
     });
 

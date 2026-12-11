@@ -136,7 +136,17 @@ it('renders controls to open and close the sidebar', function () {
     $this->actingAs($user)
         ->get(route('dashboard'))
         ->assertSee('Cerrar menú')
-        ->assertSee('Abrir menú');
+        ->assertSee('Abrir menú')
+        ->assertDontSee('@click.outside="sidebarOpen = false"', false);
+});
+
+it('hides the sidebar when a systems user clicks outside it', function () {
+    $user = assignRole(User::factory()->create(), Role::Sistemas);
+
+    $this->actingAs($user)
+        ->get(route('dashboard'))
+        ->assertSee('@click.outside="sidebarOpen = false"', false)
+        ->assertSee('@click.stop="sidebarOpen = true"', false);
 });
 
 it('returns only the links the user may see', function () {

@@ -11,6 +11,9 @@
     {{ $attributes->merge(['class' => 'fixed inset-y-0 left-0 z-40 flex w-72 -translate-x-full flex-col bg-slate-950 text-slate-200 shadow-xl transition-transform duration-200 ease-out lg:translate-x-0']) }}
     :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
     :style="sidebarOpen ? { transform: 'translateX(0px)' } : { transform: 'translateX(-100%)' }"
+    @if ($isSistemas)
+        @click.outside="sidebarOpen = false"
+    @endif
 >
     <div class="flex h-16 items-center gap-2 px-3">
         <button

@@ -46,7 +46,7 @@
                             class="inline-flex items-center justify-center rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
                             x-cloak
                             x-show="! sidebarOpen"
-                            @click="sidebarOpen = true"
+                            @click.stop="sidebarOpen = true"
                             aria-controls="app-sidebar"
                             :aria-expanded="sidebarOpen.toString()"
                         >

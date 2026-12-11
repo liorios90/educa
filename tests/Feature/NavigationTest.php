@@ -130,24 +130,19 @@ it('opens the dashboard when a menu link needs a route parameter', function () {
         ->assertDontSee('Respuestas de matrícula');
 });
 
-it('renders controls to open and close the sidebar', function () {
-    $user = User::factory()->create();
+it('hides the sidebar when clicking outside it', function (Role $role) {
+    $user = assignRole(User::factory()->create(), $role);
 
     $this->actingAs($user)
         ->get(route('dashboard'))
         ->assertSee('Cerrar menú')
         ->assertSee('Abrir menú')
-        ->assertDontSee('@click.outside="sidebarOpen = false"', false);
-});
-
-it('hides the sidebar when a systems user clicks outside it', function () {
-    $user = assignRole(User::factory()->create(), Role::Sistemas);
-
-    $this->actingAs($user)
-        ->get(route('dashboard'))
         ->assertSee('@click.outside="sidebarOpen = false"', false)
         ->assertSee('@click.stop="sidebarOpen = true"', false);
-});
+})->with([
+    'administrator' => Role::Admin,
+    'systems' => Role::Sistemas,
+]);
 
 it('returns only the links the user may see', function () {
     $this->seed(NavigationSeeder::class);

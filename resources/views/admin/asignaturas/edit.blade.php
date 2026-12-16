@@ -2,6 +2,7 @@
     use App\Enums\ModoLibretaArea;
     use App\Enums\TipoAsignatura;
     use App\Enums\TipoCalificacion;
+    use App\Enums\UsoEquivalencia;
 
     $niveles = $subniveles->pluck('nivel')->filter()->unique('id')->values();
     $activeNivelId = $niveles->first()?->id;
@@ -44,10 +45,20 @@
             ayudaObligatorias: null,
             tablasEquivalencia: @js($tablasEquivalencia),
             urlEquivalencia: @js(route('Admin.asignaturas.equivalencia.update', $oferta)),
+            urlNuevaEquivalencia: @js(route('Admin.tablas-equivalencias.store')),
+            urlDetalleEquivalencia: @js(route('Admin.tablas-equivalencias.detalles.store', ['equivalencia' => 0])),
             selectorEquivalencia: null,
             detalleEquivalencia: null,
             avisoEquivalencia: '',
             guardandoEquivalencia: false,
+            creandoEquivalencia: false,
+            guardandoNuevaEquivalencia: false,
+            avisoNuevaEquivalencia: '',
+            nuevaEquivalencia: { nombre: '', uso: 'asignatura', descripcion: '', activo: true },
+            tablaEnEdicion: null,
+            guardandoDetalle: false,
+            avisoDetalle: '',
+            nuevoDetalle: { nombre: '', valor: '', minimo: '', maximo: '', descripcion: '', activo: true },
             configuracionArea: null,
             asignaturas: @js($selectedGradosPorAsignatura),
             nuevas: {},
@@ -112,6 +123,10 @@
                 this.selectorEquivalencia = null
                 this.detalleEquivalencia = null
                 this.avisoEquivalencia = ''
+                this.creandoEquivalencia = false
+                this.avisoNuevaEquivalencia = ''
+                this.tablaEnEdicion = null
+                this.avisoDetalle = ''
 
                 if (seleccion && !seleccion.equivalenciaId) {
                     this.$dispatch('equivalencia-elegida', {
@@ -121,6 +136,148 @@
                         nombre: '',
                         marcada: false,
                     })
+                }
+            },
+            abrirNuevaEquivalencia() {
+                this.creandoEquivalencia = true
+                this.tablaEnEdicion = null
+                this.avisoNuevaEquivalencia = ''
+                this.nuevaEquivalencia = { nombre: '', uso: 'asignatura', descripcion: '', activo: true }
+            },
+            cerrarNuevaEquivalencia() {
+                this.creandoEquivalencia = false
+                this.avisoNuevaEquivalencia = ''
+            },
+            async crearEquivalencia() {
+                if (this.guardandoNuevaEquivalencia) {
+                    return
+                }
+
+                this.guardandoNuevaEquivalencia = true
+                this.avisoNuevaEquivalencia = ''
+
+                try {
+                    const respuesta = await fetch(this.urlNuevaEquivalencia, {
+                        method: 'POST',
+                        headers: this.cabecerasEquivalencia(),
+                        body: JSON.stringify({
+                            nombre: this.nuevaEquivalencia.nombre,
+                            descripcion: this.nuevaEquivalencia.descripcion,
+                            uso: this.nuevaEquivalencia.uso,
+                            activo: this.nuevaEquivalencia.activo,
+                        }),
+                    })
+                    const data = await respuesta.json().catch(() => ({}))
+
+                    if (respuesta.status === 422) {
+                        const errores = data.errors || {}
+                        this.avisoNuevaEquivalencia = (errores.nombre && errores.nombre[0])
+                            || (errores.uso && errores.uso[0])
+                            || (errores.descripcion && errores.descripcion[0])
+                            || (errores.activo && errores.activo[0])
+                            || data.message
+                            || 'Revisa los datos de la tabla.'
+
+                        return
+                    }
+
+                    if (!respuesta.ok) {
+                        this.avisoNuevaEquivalencia = data.message || 'No se pudo crear la tabla.'
+
+                        return
+                    }
+
+                    if (data.visible) {
+                        this.tablasEquivalencia = [...this.tablasEquivalencia, {
+                            id: data.id,
+                            nombre: data.nombre,
+                            descripcion: data.descripcion,
+                            detalles: data.detalles || [],
+                        }].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+                        this.creandoEquivalencia = false
+                        this.abrirDetalle(this.tablasEquivalencia.find((tabla) => tabla.id === data.id))
+                    } else {
+                        this.avisoEquivalencia = 'La tabla se creó. Esta lista solo muestra tablas activas de asignatura.'
+                        this.creandoEquivalencia = false
+                    }
+                } catch (error) {
+                    this.avisoNuevaEquivalencia = 'No se pudo crear la tabla.'
+                } finally {
+                    this.guardandoNuevaEquivalencia = false
+                }
+            },
+            abrirDetalle(tabla) {
+                this.tablaEnEdicion = tabla
+                this.detalleEquivalencia = tabla.id
+                this.avisoDetalle = ''
+                this.nuevoDetalle = { nombre: '', valor: '', minimo: '', maximo: '', descripcion: '', activo: true }
+            },
+            cerrarDetalle() {
+                this.tablaEnEdicion = null
+                this.avisoDetalle = ''
+            },
+            async guardarDetalle() {
+                const tabla = this.tablaEnEdicion
+
+                if (!tabla || this.guardandoDetalle) {
+                    return
+                }
+
+                this.guardandoDetalle = true
+                this.avisoDetalle = ''
+
+                try {
+                    const respuesta = await fetch(this.urlDetalleEquivalencia.replace('/0/', '/' + tabla.id + '/'), {
+                        method: 'POST',
+                        headers: this.cabecerasEquivalencia(),
+                        body: JSON.stringify({
+                            nombre: this.nuevoDetalle.nombre,
+                            valor: this.nuevoDetalle.valor || null,
+                            descripcion: this.nuevoDetalle.descripcion || null,
+                            minimo: String(this.nuevoDetalle.minimo ?? '').trim() === '' ? null : this.nuevoDetalle.minimo,
+                            maximo: String(this.nuevoDetalle.maximo ?? '').trim() === '' ? null : this.nuevoDetalle.maximo,
+                            activo: this.nuevoDetalle.activo,
+                        }),
+                    })
+                    const data = await respuesta.json().catch(() => ({}))
+
+                    if (respuesta.status === 422) {
+                        const errores = data.errors || {}
+                        this.avisoDetalle = (errores.nombre && errores.nombre[0])
+                            || (errores.valor && errores.valor[0])
+                            || (errores.minimo && errores.minimo[0])
+                            || (errores.maximo && errores.maximo[0])
+                            || (errores.descripcion && errores.descripcion[0])
+                            || data.message
+                            || 'Revisa los datos del detalle.'
+
+                        return
+                    }
+
+                    if (!respuesta.ok) {
+                        this.avisoDetalle = data.message || 'No se pudo guardar el detalle.'
+
+                        return
+                    }
+
+                    const actual = this.tablasEquivalencia.find((item) => item.id === tabla.id)
+
+                    if (actual) {
+                        actual.detalles = [...(actual.detalles || []), {
+                            id: data.id,
+                            nombre: data.nombre,
+                            valor: data.valor,
+                            minimo: data.minimo,
+                            maximo: data.maximo,
+                        }]
+                        this.tablaEnEdicion = actual
+                    }
+
+                    this.nuevoDetalle = { nombre: '', valor: '', minimo: '', maximo: '', descripcion: '', activo: true }
+                } catch (error) {
+                    this.avisoDetalle = 'No se pudo guardar el detalle.'
+                } finally {
+                    this.guardandoDetalle = false
                 }
             },
             cabecerasEquivalencia() {
@@ -596,7 +753,7 @@
                                                         </div>
                                                         <div>
                                                             <dt class="font-semibold text-slate-900">Cuantitativa y equivalencia</dt>
-                                                            <dd>Con la escala cuantitativa aparece la columna «Con equivalencia». Márquela para elegir la tabla de este periodo. Cada tabla tiene «Ver detalle», con la letra y el rango de nota. Si no hay ninguna, créelas en la opción Tablas de equivalencia. Al elegir una, la asignatura de ese grado queda guardada con ese cuadro. Si el grado todavía no está en la malla, el sistema se lo indica y la elección se conserva al guardar. Quite la marca para dejar la asignatura sin cuadro.</dd>
+                                                            <dd>Con la escala cuantitativa aparece la columna «Con equivalencia». Márquela para elegir la tabla de este periodo. Cada tabla tiene «Ver detalle», con la letra y el rango de nota. Si no hay ninguna, créela con Nueva tabla en esta ventana y cargue las letras con Agregar detalle. Al elegir una, la asignatura de ese grado queda guardada con ese cuadro. Si el grado todavía no está en la malla, el sistema se lo indica y la elección se conserva al guardar. Quite la marca para dejar la asignatura sin cuadro.</dd>
                                                         </div>
                                                         <div>
                                                             <dt class="font-semibold text-slate-900">Porcentaje</dt>
@@ -842,11 +999,95 @@
                             <h5 class="text-lg font-semibold text-slate-900">Tablas de equivalencia</h5>
                             <p class="mt-1 text-sm text-slate-500" x-text="selectorEquivalencia ? selectorEquivalencia.asignatura + ' · ' + selectorEquivalencia.grado : ''"></p>
                         </div>
-                        <button type="button" class="rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100" @click="cerrarTablas()">Cerrar</button>
+                        <div class="flex shrink-0 gap-2">
+                            <button type="button" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700" x-show="! creandoEquivalencia && ! tablaEnEdicion" @click="abrirNuevaEquivalencia()">Nueva tabla</button>
+                            <button type="button" class="rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100" @click="cerrarTablas()">Cerrar</button>
+                        </div>
                     </div>
+                    <form x-show="creandoEquivalencia" x-cloak class="space-y-4" @submit.prevent="crearEquivalencia()">
+                        <div>
+                            <x-input-label for="nueva-equivalencia-nombre" value="Nombre" />
+                            <x-text-input id="nueva-equivalencia-nombre" x-model="nuevaEquivalencia.nombre" required maxlength="255" class="mt-1 block w-full" />
+                        </div>
+                        <div>
+                            <x-input-label for="nueva-equivalencia-uso" value="Uso" />
+                            <select id="nueva-equivalencia-uso" x-model="nuevaEquivalencia.uso" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                                @foreach (UsoEquivalencia::cases() as $uso)
+                                    <option value="{{ $uso->value }}">{{ $uso->label() }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <x-input-label for="nueva-equivalencia-descripcion" value="Descripción" />
+                            <textarea id="nueva-equivalencia-descripcion" x-model="nuevaEquivalencia.descripcion" rows="3" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"></textarea>
+                        </div>
+                        <label for="nueva-equivalencia-activo" class="flex items-center gap-2 text-sm text-slate-700">
+                            <input id="nueva-equivalencia-activo" type="checkbox" x-model="nuevaEquivalencia.activo" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500">
+                            Activo
+                        </label>
+                        <p class="text-sm text-red-700" x-show="avisoNuevaEquivalencia" x-text="avisoNuevaEquivalencia" x-cloak></p>
+                        <div class="flex items-center justify-end gap-4">
+                            <button type="button" class="text-sm text-slate-600" @click="cerrarNuevaEquivalencia()">Cancelar</button>
+                            <x-primary-button x-bind:disabled="guardandoNuevaEquivalencia">Crear tabla</x-primary-button>
+                        </div>
+                    </form>
+                    <form x-show="tablaEnEdicion" x-cloak class="space-y-4" @submit.prevent="guardarDetalle()">
+                        <div>
+                            <h3 class="text-lg font-semibold text-slate-900">Agregar detalle</h3>
+                            <p class="mt-1 text-sm text-slate-500" x-text="tablaEnEdicion ? tablaEnEdicion.nombre : ''"></p>
+                        </div>
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div>
+                                <x-input-label for="detalle-equivalencia-nombre" value="Nombre" />
+                                <x-text-input id="detalle-equivalencia-nombre" x-model="nuevoDetalle.nombre" required maxlength="255" class="mt-1 block w-full" />
+                            </div>
+                            <div>
+                                <x-input-label for="detalle-equivalencia-valor" value="Valor (texto)" />
+                                <x-text-input id="detalle-equivalencia-valor" x-model="nuevoDetalle.valor" maxlength="100" class="mt-1 block w-full" />
+                            </div>
+                            <div>
+                                <x-input-label for="detalle-equivalencia-minimo" value="Mínimo" />
+                                <x-text-input id="detalle-equivalencia-minimo" x-model="nuevoDetalle.minimo" type="number" step="0.01" class="mt-1 block w-full" />
+                            </div>
+                            <div>
+                                <x-input-label for="detalle-equivalencia-maximo" value="Máximo" />
+                                <x-text-input id="detalle-equivalencia-maximo" x-model="nuevoDetalle.maximo" type="number" step="0.01" class="mt-1 block w-full" />
+                            </div>
+                            <div class="sm:col-span-2">
+                                <x-input-label for="detalle-equivalencia-descripcion" value="Descripción" />
+                                <textarea id="detalle-equivalencia-descripcion" x-model="nuevoDetalle.descripcion" rows="3" class="mt-1 w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"></textarea>
+                            </div>
+                            <label for="detalle-equivalencia-activo" class="flex items-center gap-2 text-sm text-slate-700">
+                                <input id="detalle-equivalencia-activo" type="checkbox" x-model="nuevoDetalle.activo" class="rounded border-slate-300 text-indigo-600">
+                                Activo
+                            </label>
+                        </div>
+                        <p class="text-sm text-slate-500" x-show="tablaEnEdicion && tablaEnEdicion.detalles.length === 0">Aún no hay detalles.</p>
+                        <table class="w-full text-left text-sm" x-show="tablaEnEdicion && tablaEnEdicion.detalles.length > 0">
+                            <thead class="text-xs uppercase tracking-wide text-slate-500">
+                                <tr><th class="py-1 pr-3">Nombre</th><th class="py-1 pr-3">Valor</th><th class="py-1 pr-3">Mínimo</th><th class="py-1">Máximo</th></tr>
+                            </thead>
+                            <tbody>
+                                <template x-for="detalle in (tablaEnEdicion ? tablaEnEdicion.detalles : [])" :key="detalle.id">
+                                    <tr class="border-t border-slate-100">
+                                        <td class="py-1.5 pr-3" x-text="detalle.nombre"></td>
+                                        <td class="py-1.5 pr-3" x-text="detalle.valor"></td>
+                                        <td class="py-1.5 pr-3" x-text="detalle.minimo"></td>
+                                        <td class="py-1.5" x-text="detalle.maximo"></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                        <p class="text-sm text-red-700" x-show="avisoDetalle" x-text="avisoDetalle" x-cloak></p>
+                        <div class="flex items-center justify-end gap-4">
+                            <button type="button" class="text-sm text-slate-600" @click="cerrarDetalle()">Listo</button>
+                            <x-primary-button x-bind:disabled="guardandoDetalle">Guardar</x-primary-button>
+                        </div>
+                    </form>
+                    <div x-show="! creandoEquivalencia && ! tablaEnEdicion">
                     <p class="mb-4 text-sm text-red-700" x-show="avisoEquivalencia" x-text="avisoEquivalencia" x-cloak></p>
                     <div x-show="tablasEquivalencia.length === 0" class="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-sm leading-6 text-slate-600">
-                        No hay tablas de equivalencia en este periodo. Créelas en la opción <a href="{{ route('Admin.tablas-equivalencias.index') }}" class="font-medium text-indigo-700 hover:text-indigo-500">Tablas de equivalencia</a>.
+                        No hay tablas de equivalencia en este periodo. Cree una con Nueva tabla, o ábralas en <a href="{{ route('Admin.tablas-equivalencias.index') }}" class="font-medium text-indigo-700 hover:text-indigo-500">Tablas de equivalencia</a>.
                     </div>
                     <ul class="space-y-3" x-show="tablasEquivalencia.length > 0">
                         <template x-for="tabla in tablasEquivalencia" :key="tabla.id">
@@ -858,6 +1099,7 @@
                                     </div>
                                     <div class="flex shrink-0 gap-2">
                                         <button type="button" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50" @click="detalleEquivalencia = detalleEquivalencia === tabla.id ? null : tabla.id">Ver detalle</button>
+                                        <button type="button" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50" @click="abrirDetalle(tabla)">Agregar</button>
                                         <button type="button" class="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60" :disabled="guardandoEquivalencia" @click="elegirTabla(tabla)">Elegir</button>
                                     </div>
                                 </div>
@@ -868,7 +1110,7 @@
                                             <tr><th class="py-1 pr-3">Letra</th><th class="py-1 pr-3">Valor</th><th class="py-1 pr-3">Desde</th><th class="py-1">Hasta</th></tr>
                                         </thead>
                                         <tbody>
-                                            <template x-for="detalle in tabla.detalles" :key="detalle.nombre + detalle.minimo">
+                                            <template x-for="detalle in tabla.detalles" :key="detalle.id">
                                                 <tr class="border-t border-slate-100">
                                                     <td class="py-1.5 pr-3" x-text="detalle.nombre"></td>
                                                     <td class="py-1.5 pr-3" x-text="detalle.valor"></td>
@@ -882,6 +1124,7 @@
                             </li>
                         </template>
                     </ul>
+                    </div>
                 </div>
             </div>
         </div>

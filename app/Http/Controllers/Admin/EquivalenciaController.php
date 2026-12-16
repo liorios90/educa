@@ -14,6 +14,7 @@ use App\Models\EstablecimientoAula;
 use App\Models\EstablecimientoComportamiento;
 use App\Models\EstablecimientoPeriodo;
 use App\Services\EscalaComportamiento;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -53,14 +54,18 @@ class EquivalenciaController extends Controller
         return view('admin.tablas-equivalencias.form', ['equivalencia' => new Equivalencia(['activo' => true])]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $periodo = $this->periodoActivo();
 
-        Equivalencia::query()->create([
+        $equivalencia = Equivalencia::query()->create([
             ...$this->validatedAttributes($request, $periodo),
             'establecimiento_periodo_id' => $periodo->id,
         ]);
+
+        if ($request->expectsJson()) {
+            return response()->json($this->tablaParaSelector($equivalencia));
+        }
 
         return redirect()->route('Admin.tablas-equivalencias.index')->with('status', 'equivalencia-created');
     }
@@ -124,10 +129,14 @@ class EquivalenciaController extends Controller
         return view('admin.tablas-equivalencias.detalles', compact('equivalencia'));
     }
 
-    public function storeDetalle(UpsertEquivalenciaDetalleRequest $request, Equivalencia $equivalencia): RedirectResponse
+    public function storeDetalle(UpsertEquivalenciaDetalleRequest $request, Equivalencia $equivalencia): RedirectResponse|JsonResponse
     {
         $this->asegurarDelPeriodo($equivalencia);
-        $equivalencia->detalles()->create($request->detalle());
+        $detalle = $equivalencia->detalles()->create($request->detalle());
+
+        if ($request->expectsJson()) {
+            return response()->json($this->detalleParaSelector($detalle));
+        }
 
         return redirect()->route('Admin.tablas-equivalencias.detalles.index', $equivalencia)->with('status', 'equivalencia-detalle-created');
     }
@@ -295,6 +304,36 @@ class EquivalenciaController extends Controller
             'descripcion' => $data['descripcion'] ?? null,
             'uso' => $uso,
             'activo' => (bool) $data['activo'],
+        ];
+    }
+
+    /**
+     * @return array{id: int, nombre: string, descripcion: string|null, uso: string, activo: bool, visible: bool, detalles: list<empty>}
+     */
+    private function tablaParaSelector(Equivalencia $equivalencia): array
+    {
+        return [
+            'id' => $equivalencia->id,
+            'nombre' => $equivalencia->nombre,
+            'descripcion' => $equivalencia->descripcion,
+            'uso' => $equivalencia->uso->value,
+            'activo' => $equivalencia->activo,
+            'visible' => $equivalencia->uso === UsoEquivalencia::Asignatura && $equivalencia->activo,
+            'detalles' => [],
+        ];
+    }
+
+    /**
+     * @return array{id: int, nombre: string, valor: string|null, minimo: string|null, maximo: string|null}
+     */
+    private function detalleParaSelector(EquivalenciaDetalle $detalle): array
+    {
+        return [
+            'id' => $detalle->id,
+            'nombre' => $detalle->nombre,
+            'valor' => $detalle->valor,
+            'minimo' => $detalle->minimo === null ? null : (string) $detalle->minimo,
+            'maximo' => $detalle->maximo === null ? null : (string) $detalle->maximo,
         ];
     }
 

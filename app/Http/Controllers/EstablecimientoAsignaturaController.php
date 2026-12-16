@@ -384,7 +384,7 @@ class EstablecimientoAsignaturaController extends Controller
     }
 
     /**
-     * @return list<array{id: int, nombre: string, descripcion: string|null, detalles: list<array{nombre: string, valor: string|null, minimo: string|null, maximo: string|null}>}>
+     * @return list<array{id: int, nombre: string, descripcion: string|null, detalles: list<array{id: int, nombre: string, valor: string|null, minimo: string|null, maximo: string|null}>}>
      */
     private function tablasEquivalencia(?EstablecimientoPeriodo $periodo): array
     {
@@ -404,6 +404,7 @@ class EstablecimientoAsignaturaController extends Controller
                 'nombre' => $tabla->nombre,
                 'descripcion' => $tabla->descripcion,
                 'detalles' => $tabla->detalles->map(fn (EquivalenciaDetalle $detalle): array => [
+                    'id' => $detalle->id,
                     'nombre' => $detalle->nombre,
                     'valor' => $detalle->valor,
                     'minimo' => $detalle->minimo === null ? null : (string) $detalle->minimo,

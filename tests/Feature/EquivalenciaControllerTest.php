@@ -126,6 +126,161 @@ it('redirects back when the minimum is greater than the maximum', function () {
     $this->assertDatabaseCount('equivalencias_detalles', 0);
 });
 
+it('returns a new subject table for the asignaturas screen', function () {
+    $establecimiento = Establecimiento::factory()->create();
+    $admin = adminOf($establecimiento);
+    $oferta = ofertaDe($establecimiento);
+    $periodo = periodoActivoDe($oferta);
+
+    $this->actingAs($admin)
+        ->withSession(activeContextSession($oferta, $periodo))
+        ->postJson(route('Admin.tablas-equivalencias.store'), [
+            'nombre' => 'Escala de aula',
+            'descripcion' => 'Letras del periodo',
+            'uso' => 'asignatura',
+            'activo' => true,
+        ])
+        ->assertOk()
+        ->assertJsonPath('nombre', 'Escala de aula')
+        ->assertJsonPath('descripcion', 'Letras del periodo')
+        ->assertJsonPath('uso', 'asignatura')
+        ->assertJsonPath('activo', true)
+        ->assertJsonPath('visible', true)
+        ->assertJsonPath('detalles', []);
+
+    $this->assertDatabaseHas('equivalencias', [
+        'nombre' => 'Escala de aula',
+        'descripcion' => 'Letras del periodo',
+        'uso' => 'asignatura',
+        'activo' => true,
+        'establecimiento_periodo_id' => $periodo->id,
+    ]);
+});
+
+it('returns a saved range for the asignaturas screen', function () {
+    $establecimiento = Establecimiento::factory()->create();
+    $admin = adminOf($establecimiento);
+    $oferta = ofertaDe($establecimiento);
+    $periodo = periodoActivoDe($oferta);
+    $equivalencia = equivalenciaDe($periodo, ['nombre' => 'Escala de aula']);
+
+    $this->actingAs($admin)
+        ->withSession(activeContextSession($oferta, $periodo))
+        ->postJson(route('Admin.tablas-equivalencias.detalles.store', $equivalencia), [
+            'nombre' => 'A',
+            'valor' => 'DA',
+            'minimo' => '9',
+            'maximo' => '10',
+            'activo' => true,
+        ])
+        ->assertOk()
+        ->assertJsonPath('id', EquivalenciaDetalle::query()->where('equivalencia_id', $equivalencia->id)->value('id'))
+        ->assertJsonPath('nombre', 'A')
+        ->assertJsonPath('valor', 'DA')
+        ->assertJsonPath('minimo', '9.00')
+        ->assertJsonPath('maximo', '10.00');
+
+    $this->assertDatabaseHas('equivalencias_detalles', [
+        'equivalencia_id' => $equivalencia->id,
+        'nombre' => 'A',
+        'valor' => 'DA',
+        'minimo' => 9,
+        'maximo' => 10,
+    ]);
+});
+
+it('rejects a range whose minimum is greater than its maximum from the asignaturas screen', function () {
+    $establecimiento = Establecimiento::factory()->create();
+    $admin = adminOf($establecimiento);
+    $oferta = ofertaDe($establecimiento);
+    $periodo = periodoActivoDe($oferta);
+    $equivalencia = equivalenciaDe($periodo);
+
+    $this->actingAs($admin)
+        ->withSession(activeContextSession($oferta, $periodo))
+        ->postJson(route('Admin.tablas-equivalencias.detalles.store', $equivalencia), [
+            'nombre' => 'A',
+            'valor' => 'DA',
+            'minimo' => '10',
+            'maximo' => '9',
+            'activo' => true,
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['maximo' => 'El mínimo no puede ser mayor que el máximo.']);
+
+    $this->assertDatabaseCount('equivalencias_detalles', 0);
+});
+
+it('rejects a detail without a name from the asignaturas screen', function () {
+    $establecimiento = Establecimiento::factory()->create();
+    $admin = adminOf($establecimiento);
+    $oferta = ofertaDe($establecimiento);
+    $periodo = periodoActivoDe($oferta);
+    $equivalencia = equivalenciaDe($periodo);
+
+    $this->actingAs($admin)
+        ->withSession(activeContextSession($oferta, $periodo))
+        ->postJson(route('Admin.tablas-equivalencias.detalles.store', $equivalencia), [
+            'nombre' => '',
+            'minimo' => '9',
+            'maximo' => '10',
+            'activo' => true,
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['nombre' => 'Escribe el nombre del detalle.']);
+});
+
+it('rejects a table without a name from the asignaturas screen', function () {
+    $establecimiento = Establecimiento::factory()->create();
+    $admin = adminOf($establecimiento);
+    $oferta = ofertaDe($establecimiento);
+    $periodo = periodoActivoDe($oferta);
+
+    $this->actingAs($admin)
+        ->withSession(activeContextSession($oferta, $periodo))
+        ->postJson(route('Admin.tablas-equivalencias.store'), [
+            'nombre' => '',
+            'uso' => 'asignatura',
+            'activo' => true,
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['nombre' => 'The nombre field is required.']);
+
+    $this->assertDatabaseCount('equivalencias', 0);
+});
+
+it('hides a behavior table from the asignaturas selector', function () {
+    $establecimiento = Establecimiento::factory()->create();
+    $admin = adminOf($establecimiento);
+    $oferta = ofertaDe($establecimiento);
+    $periodo = periodoActivoDe($oferta);
+
+    $this->actingAs($admin)
+        ->withSession(activeContextSession($oferta, $periodo))
+        ->postJson(route('Admin.tablas-equivalencias.store'), [
+            'nombre' => 'Escala de conducta',
+            'uso' => UsoEquivalencia::Comportamiento->value,
+            'activo' => true,
+        ])
+        ->assertOk()
+        ->assertJsonPath('visible', false)
+        ->assertJsonPath('uso', 'comportamiento');
+});
+
+it('forbids a teacher from creating an equivalence table', function () {
+    $docente = assignRole(User::factory()->create([
+        'establecimiento_id' => Establecimiento::factory()->create()->id,
+    ]), Role::Docente);
+
+    $this->actingAs($docente)
+        ->postJson(route('Admin.tablas-equivalencias.store'), [
+            'nombre' => 'Escala de aula',
+            'uso' => 'asignatura',
+            'activo' => true,
+        ])
+        ->assertForbidden();
+});
+
 it('keeps equivalence tables scoped to the active period', function () {
     $establecimiento = Establecimiento::factory()->create();
     $admin = adminOf($establecimiento);

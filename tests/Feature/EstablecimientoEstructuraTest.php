@@ -131,6 +131,7 @@ describe('edit', function () {
             ->assertSee('Bachillerato')
             ->assertSee('Subnivel: Inicial 2')
             ->assertSee('Grados')
+            ->assertDontSee('Seleccionar todos los grados')
             ->assertSee('Segundo de inicial')
             ->assertSee('name="grados[]"', false)
             ->assertSee('name="nombre_grados[', false)
@@ -143,6 +144,22 @@ describe('edit', function () {
             ->assertSee('Guardar estructura')
             ->assertSee(route('Admin.estructura.update', $oferta), false)
             ->assertDontSee('Volver a modalidades y jornadas');
+    });
+
+    it('shows a highlighted select-all option only for subniveles with multiple grados', function () {
+        $establecimiento = Establecimiento::factory()->create();
+        $admin = adminOf($establecimiento);
+        $oferta = ofertaDe($establecimiento);
+        ['subnivel' => $subnivel] = catalogoEstructura();
+        Sys_Grado::factory()->for($subnivel, 'subnivel')->create(['nombre' => 'Tercero de inicial']);
+
+        $this->actingAs($admin)
+            ->get(route('Admin.estructura.edit', $oferta))
+            ->assertOk()
+            ->assertSee('Seleccionar todos los grados')
+            ->assertSee('text-amber-600 focus:ring-amber-500', false)
+            ->assertSee('subnivelCompleto(', false)
+            ->assertSee('seleccionarSubnivel(', false);
     });
 
     it('shows previously selected items for that jornada', function () {

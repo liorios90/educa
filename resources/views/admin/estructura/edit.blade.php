@@ -40,6 +40,16 @@
 
                 return count === 1 ? '1 grado' : count + ' grados'
             },
+            subnivelCompleto(ids) {
+                return ids.length > 0 && ids.every((id) => this.grados.includes(String(id)))
+            },
+            seleccionarSubnivel(ids, checked) {
+                const idsNormalizados = ids.map(String)
+
+                this.grados = checked
+                    ? [...new Set([...this.grados, ...idsNormalizados])]
+                    : this.grados.filter((id) => !idsNormalizados.includes(String(id)))
+            },
             hasChanges(ids) {
                 const selected = (list) => ids.filter((id) => list.includes(String(id))).sort().join(',')
 
@@ -332,6 +342,17 @@
                                                     <p class="text-sm text-slate-500">Este subnivel aún no tiene grados en el catálogo.</p>
                                                 @else
                                                     <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Grados</p>
+                                                    @if (count($gradoIdsDelSubnivel) > 1)
+                                                        <label class="mb-3 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 shadow-sm">
+                                                            <input
+                                                                type="checkbox"
+                                                                class="rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                                                                :checked="subnivelCompleto(@js($gradoIdsDelSubnivel))"
+                                                                @change="seleccionarSubnivel(@js($gradoIdsDelSubnivel), $event.target.checked)"
+                                                            >
+                                                            <span>Seleccionar todos los grados</span>
+                                                        </label>
+                                                    @endif
                                                     <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                                         @foreach ($subnivel->grados as $grado)
                                                             <div

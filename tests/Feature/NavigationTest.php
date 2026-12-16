@@ -5,6 +5,7 @@ use App\Models\Establecimiento;
 use App\Models\NavigationItem;
 use App\Models\User;
 use App\Navigation\Navigation;
+use App\View\Components\AppLayout;
 use Database\Seeders\NavigationSeeder;
 
 it('shows shared links and hides role links for users without a role', function () {
@@ -128,6 +129,85 @@ it('opens the dashboard when a menu link needs a route parameter', function () {
         ->get(route('dashboard'))
         ->assertOk()
         ->assertDontSee('Respuestas de matrícula');
+});
+
+it('opens the sidebar after login', function (?Role $role) {
+    $user = User::factory()->create(
+        $role === null || $role === Role::Sistemas
+            ? []
+            : ['establecimiento_id' => Establecimiento::factory()->create()->id],
+    );
+
+    if ($role instanceof Role) {
+        assignRole($user, $role);
+    }
+
+    $this->post('/login', [
+        'email' => $user->email,
+        'password' => 'password',
+    ])->assertRedirect();
+
+    $this->get(route('dashboard'))
+        ->assertSee('id="app-sidebar"', false)
+        ->assertSee('sidebarOpen: true', false);
+
+    expect(session()->has(AppLayout::OPEN_SIDEBAR_SESSION_KEY))->toBeFalse();
+})->with([
+    'without a role' => null,
+    'administrator' => Role::Admin,
+    'systems' => Role::Sistemas,
+    'secretary' => Role::Secretaria,
+    'teacher' => Role::Docente,
+    'parent' => Role::Padre,
+    'student' => Role::Alumno,
+    'employee' => Role::Empleado,
+]);
+
+it('opens the sidebar after a multi-role user chooses a role', function () {
+    $user = User::factory()->create();
+    assignRole($user, Role::Admin);
+    assignRole($user, Role::Sistemas);
+
+    $this->post('/login', [
+        'email' => $user->email,
+        'password' => 'password',
+    ])->assertRedirect(route('role.select'));
+
+    $this->get(route('role.select'))
+        ->assertSee('¿Con qué rol quieres entrar?')
+        ->assertDontSee('id="app-sidebar"', false);
+
+    $this->post(route('role.store'), ['role' => Role::Sistemas->value])
+        ->assertRedirect(route('dashboard', absolute: false));
+
+    $this->get(route('dashboard'))
+        ->assertSee('id="app-sidebar"', false)
+        ->assertSee('sidebarOpen: true', false);
+});
+
+it('does not force the sidebar open again on the next page', function () {
+    $user = User::factory()->create();
+
+    $this->post('/login', [
+        'email' => $user->email,
+        'password' => 'password',
+    ]);
+
+    $this->get(route('dashboard'))
+        ->assertSee('sidebarOpen: true', false);
+
+    $this->get(route('dashboard'))
+        ->assertSee('id="app-sidebar"', false)
+        ->assertSee('sidebarOpen: false', false);
+});
+
+it('does not force the sidebar open without a new login', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->get(route('dashboard'))
+        ->assertSee('id="app-sidebar"', false)
+        ->assertSee('sidebarOpen: false', false);
 });
 
 it('hides the sidebar when clicking outside it', function (Role $role) {

@@ -16,14 +16,18 @@
         <div
             class="min-h-screen bg-slate-50"
             x-data="{
-                sidebarOpen: false,
+                sidebarOpen: @js($openSidebarOnEntry),
                 init() {
-                    const stored = localStorage.getItem('educa.sidebarOpen');
-
-                    if (stored === 'true' || stored === 'false') {
-                        this.sidebarOpen = stored === 'true';
+                    if (this.sidebarOpen) {
+                        localStorage.setItem('educa.sidebarOpen', 'true');
                     } else {
-                        this.sidebarOpen = window.matchMedia('(min-width: 1024px)').matches;
+                        const stored = localStorage.getItem('educa.sidebarOpen');
+
+                        if (stored === 'true' || stored === 'false') {
+                            this.sidebarOpen = stored === 'true';
+                        } else {
+                            this.sidebarOpen = window.matchMedia('(min-width: 1024px)').matches;
+                        }
                     }
 
                     this.$watch('sidebarOpen', (value) => {

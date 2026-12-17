@@ -37,7 +37,7 @@ class StoreTareaEntregaRequest extends FormRequest
         return [
             'mensaje' => ['nullable', 'string', 'max:5000'],
             'archivos' => ['nullable', 'array', 'max:5'],
-            'archivos.*' => ['file', 'mimes:pdf,jpg,jpeg,png,webp,doc,docx,xls,xlsx,ppt,pptx,odt,ods,txt', 'max:10240'],
+            'archivos.*' => ['file', 'mimes:pdf,jpg,jpeg,png,webp,doc,docx,xls,xlsx,odt,ods,txt', 'max:10240'],
         ];
     }
 
@@ -48,7 +48,7 @@ class StoreTareaEntregaRequest extends FormRequest
     {
         return [
             'archivos.max' => 'Puedes adjuntar hasta 5 archivos.',
-            'archivos.*.mimes' => 'El archivo no tiene un formato permitido. Usa PDF, Word, Excel, PowerPoint, imagen o texto.',
+            'archivos.*.mimes' => 'El archivo no tiene un formato permitido. Usa PDF, Word, Excel, imagen o texto.',
             'archivos.*.max' => 'Cada archivo puede pesar hasta 10 MB.',
         ];
     }

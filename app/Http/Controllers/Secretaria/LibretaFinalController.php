@@ -8,9 +8,11 @@ use App\Http\Controllers\Controller;
 use App\Models\EstablecimientoAula;
 use App\Services\InformeAprendizaje;
 use App\Services\LibretaAula;
+use App\Services\LibretaExcel;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class LibretaFinalController extends Controller
 {
@@ -19,9 +21,10 @@ class LibretaFinalController extends Controller
         private ActivePeriodo $activePeriodo,
         private LibretaAula $libreta,
         private InformeAprendizaje $informe,
+        private LibretaExcel $excel,
     ) {}
 
-    public function index(Request $request): View|RedirectResponse
+    public function index(Request $request): View|RedirectResponse|BinaryFileResponse
     {
         $user = $request->user();
 
@@ -40,6 +43,10 @@ class LibretaFinalController extends Controller
             );
             abort_if(! $aula instanceof EstablecimientoAula, 404);
             $informe = $this->informe->generarFinal($aula);
+        }
+
+        if ($aula instanceof EstablecimientoAula && $request->string('formato')->toString() === 'excel' && is_array($informe)) {
+            return $this->excel->descargar($informe);
         }
 
         return view('secretaria.libreta-final', [

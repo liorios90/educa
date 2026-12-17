@@ -61,8 +61,8 @@
                     </div>
                     <div>
                         <x-input-label for="archivos" value="Documento" />
-                        <input id="archivos" name="archivos[]" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,.jpg,.jpeg,.png,.webp" class="mt-1 block w-full text-sm text-slate-700">
-                        <p class="mt-1 text-xs text-slate-500">Puedes enviar un texto y/o documentos PDF, Word, Excel, PowerPoint o imagen (hasta 5 archivos).</p>
+                        <input id="archivos" name="archivos[]" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.odt,.ods,.txt,.jpg,.jpeg,.png,.webp" class="mt-1 block w-full text-sm text-slate-700">
+                        <p class="mt-1 text-xs text-slate-500">Puedes enviar un texto y/o documentos PDF, Word, Excel o imagen (hasta 5 archivos).</p>
                         <x-input-error class="mt-2" :messages="$errors->get('archivos')" />
                     </div>
                     <div class="flex justify-end">

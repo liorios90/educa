@@ -10,9 +10,11 @@ use App\Models\EstablecimientoAula;
 use App\Models\EstablecimientoPeriodoCiclo;
 use App\Services\InformeAprendizaje;
 use App\Services\LibretaAula;
+use App\Services\LibretaExcel;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class InformeAprendizajeController extends Controller
 {
@@ -21,9 +23,10 @@ class InformeAprendizajeController extends Controller
         private ActivePeriodo $activePeriodo,
         private LibretaAula $libreta,
         private InformeAprendizaje $informe,
+        private LibretaExcel $excel,
     ) {}
 
-    public function index(Request $request): View|RedirectResponse
+    public function index(Request $request): View|RedirectResponse|BinaryFileResponse
     {
         $user = $request->user();
 
@@ -73,6 +76,10 @@ class InformeAprendizajeController extends Controller
                 $ciclo,
                 $tipo === 'parcial' ? $parcialNumero : null,
             );
+        }
+
+        if ($listo && $request->string('formato')->toString() === 'excel' && is_array($informe)) {
+            return $this->excel->descargar($informe);
         }
 
         $numeroParciales = (int) ($periodo?->numero_parciales ?? 0);

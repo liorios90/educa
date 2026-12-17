@@ -64,7 +64,10 @@ describe('store', function () {
             ->assertSee('Administrador')
             ->assertSee('Sistemas')
             ->assertSee('Secretaría')
-            ->assertSee('Docente');
+            ->assertSee('Docente')
+            ->assertSee('value="Rector"', false)
+            ->assertSee('value="Vicerrector"', false)
+            ->assertSee('value="Inspector"', false);
     });
 
     it('requires an establishment when a systems user creates a school-bound role', function (Role $role) {

@@ -85,10 +85,10 @@
                         name="archivos[]"
                         type="file"
                         multiple
-                        accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,.jpg,.jpeg,.png,.webp"
+                        accept=".pdf,.doc,.docx,.xls,.xlsx,.odt,.ods,.txt,.jpg,.jpeg,.png,.webp"
                         class="mt-1 block w-full text-sm text-slate-700"
                     >
-                    <p class="mt-1 text-xs text-slate-500">Puedes enviar un texto y/o documentos PDF, Word, Excel, PowerPoint o imagen (hasta 5 archivos).</p>
+                    <p class="mt-1 text-xs text-slate-500">Puedes enviar un texto y/o documentos PDF, Word, Excel o imagen (hasta 5 archivos).</p>
                     @if ($esModalActivo)
                         <x-input-error class="mt-2" :messages="$errors->get('archivos')" />
                         <x-input-error class="mt-2" :messages="$errors->get('archivos.*')" />

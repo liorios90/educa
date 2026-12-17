@@ -256,6 +256,121 @@
                         <x-input-error class="mt-2" :messages="$errors->get('destinatarios')" />
                     </div>
 
+                    @php
+                        $opcionesCopias = $copias
+                            ->map(fn (array $copia): array => [
+                                'id' => (int) $copia['id'],
+                                'nombre' => $copia['nombre'],
+                                'rol' => $copia['cargo'],
+                                'etiqueta' => $copia['nombre'].' ('.$copia['cargo'].')',
+                            ])
+                            ->values()
+                            ->all();
+                        $copiasSeleccionadas = array_map(
+                            fn (mixed $id): int => (int) $id,
+                            (array) old('copias', []),
+                        );
+                    @endphp
+
+                    <div class="flex flex-col gap-1">
+                        <p class="text-sm font-medium text-slate-700">Con copia</p>
+                        <p class="text-xs text-slate-500">Informa al rector, al vicerrector, al inspector o al administrador. Reciben el mismo aviso.</p>
+                        @if ($opcionesCopias !== [])
+                            <div
+                                class="mt-2 flex flex-col gap-1"
+                                x-on:click.outside="abierto = false"
+                                x-data="{
+                                    busqueda: '',
+                                    abierto: false,
+                                    seleccionados: @js($copiasSeleccionadas),
+                                    opciones: @js($opcionesCopias),
+                                    coincide(texto) {
+                                        const consulta = String(this.busqueda || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+                                        return consulta === '' || String(texto || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(consulta);
+                                    },
+                                    elegidos() {
+                                        return this.opciones.filter((opcion) => this.seleccionados.includes(opcion.id));
+                                    },
+                                    disponibles() {
+                                        return this.opciones.filter((opcion) => ! this.seleccionados.includes(opcion.id) && this.coincide(opcion.etiqueta));
+                                    },
+                                    agregar(id) {
+                                        const valor = Number(id);
+
+                                        if (! this.seleccionados.includes(valor)) {
+                                            this.seleccionados = [...this.seleccionados, valor];
+                                        }
+
+                                        this.busqueda = '';
+                                        this.abierto = true;
+                                    },
+                                    quitar(id) {
+                                        this.seleccionados = this.seleccionados.filter((actual) => Number(actual) !== Number(id));
+                                    },
+                                    elegirPrimero() {
+                                        const primero = this.disponibles()[0];
+
+                                        if (primero) {
+                                            this.agregar(primero.id);
+                                        }
+                                    },
+                                }"
+                            >
+                                <div class="rounded-lg border border-slate-300 bg-white px-2 py-1 shadow-sm" x-on:click="abierto = true">
+                                    <div class="flex flex-wrap items-center gap-1">
+                                        <template x-for="opcion in elegidos()" :key="'copia-'+opcion.id">
+                                            <span class="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-700">
+                                                <span>
+                                                    <span class="font-semibold text-slate-800" x-text="opcion.nombre"></span>
+                                                    <span class="font-normal text-slate-500" x-text="' (' + opcion.rol + ')'"></span>
+                                                </span>
+                                                <button type="button" class="text-slate-500 hover:text-slate-800" x-on:click="quitar(opcion.id)" aria-label="Quitar">&times;</button>
+                                                <input type="hidden" name="copias[]" :value="opcion.id">
+                                            </span>
+                                        </template>
+                                        <input
+                                            id="busqueda-copias"
+                                            type="search"
+                                            class="min-w-[12rem] flex-1 cursor-pointer border-0 bg-transparent py-1.5 text-sm focus:ring-0"
+                                            placeholder="Buscar y seleccionar varios"
+                                            autocomplete="off"
+                                            x-model="busqueda"
+                                            x-on:focus="abierto = true"
+                                            x-on:keydown.enter.prevent="elegirPrimero()"
+                                            x-on:keydown.escape.stop="abierto = false"
+                                        >
+                                    </div>
+                                    <div
+                                        class="max-h-56 overflow-y-auto border-t border-slate-200 py-1"
+                                        role="listbox"
+                                        aria-multiselectable="true"
+                                        aria-label="Con copia"
+                                        x-show="abierto"
+                                        x-cloak
+                                    >
+                                        <template x-for="opcion in disponibles()" :key="opcion.id">
+                                            <button
+                                                type="button"
+                                                class="block w-full px-2 py-1.5 text-left text-sm hover:bg-slate-50"
+                                                role="option"
+                                                x-on:click="agregar(opcion.id)"
+                                            >
+                                                <span class="font-semibold text-slate-800" x-text="opcion.nombre"></span>
+                                                <span class="font-normal text-slate-500" x-text="' (' + opcion.rol + ')'"></span>
+                                            </button>
+                                        </template>
+                                        <p class="px-2 py-2 text-sm text-slate-500" x-show="disponibles().length === 0">No hay personas para mostrar.</p>
+                                    </div>
+                                </div>
+                                <p class="text-xs text-slate-500">Puedes elegir uno o varios. Busca por nombre.</p>
+                            </div>
+                        @else
+                            <p class="text-sm text-slate-500">Todavía no hay rector, vicerrector, inspector ni administrador con usuario en este colegio.</p>
+                        @endif
+                        <x-input-error class="mt-2" :messages="$errors->get('copias')" />
+                    </div>
+
                     <div>
                         <x-input-label for="asunto" value="Asunto" />
                         <x-text-input id="asunto" name="asunto" type="text" class="mt-1 block w-full" :value="old('asunto')" required maxlength="160" />
@@ -282,10 +397,10 @@
                             name="archivos[]"
                             type="file"
                             multiple
-                            accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,application/pdf,image/jpeg,image/png,image/webp"
+                            accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
                             class="mt-1 block w-full text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
                         >
-                        <p class="mt-1 text-xs text-slate-500">Opcional. Hasta 5 archivos, de 10 MB cada uno. PDF, Word, Excel, PowerPoint, imagen o texto.</p>
+                        <p class="mt-1 text-xs text-slate-500">Opcional. Hasta 5 archivos, de 10 MB cada uno. PDF, Word o imagen.</p>
                         <x-input-error class="mt-2" :messages="$errors->get('archivos')" />
                         <x-input-error class="mt-2" :messages="$errors->get('archivos.*')" />
                     </div>

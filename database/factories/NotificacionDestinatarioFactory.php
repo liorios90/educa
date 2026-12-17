@@ -22,6 +22,7 @@ class NotificacionDestinatarioFactory extends Factory
         return [
             'notificacion_id' => Notificacion::factory(),
             'user_id' => User::factory(),
+            'con_copia' => false,
             'leida_at' => null,
         ];
     }

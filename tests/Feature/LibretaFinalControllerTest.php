@@ -29,6 +29,7 @@ it('lists classrooms before generating the final gradebook', function () {
         ->withSession(sesionLibreta($escenario))
         ->get(route('secretaria.libreta-final.index'))
         ->assertSee('Libreta final')
+        ->assertSee('Descargar Excel')
         ->assertSee('8vo Básica A')
         ->assertSee('8vo Básica B')
         ->assertDontSee('Libreta final de calificaciones')
@@ -80,6 +81,56 @@ it('shows cycle and annual averages with the MINEDUC qualitative band', function
         ->assertSee('9.00')
         ->assertSee('8.68')
         ->assertSee('Alcanza los aprendizajes requeridos');
+});
+
+it('downloads the final gradebook as an excel file', function () {
+    $escenario = escenarioLibreta();
+    $alumno = alumnoDelEstablecimiento($escenario['establecimiento'], 'Herrera');
+    matricularAlumnoLibreta($escenario['aula'], $alumno);
+    ['detalle' => $detalle] = asignarTipoInsumoLibreta($escenario);
+    actividadLibreta($escenario, $detalle, $alumno, 'Tarea 1', '8.00');
+    $examen = EstablecimientoCierreActividad::factory()->create([
+        'establecimiento_aula_id' => $escenario['aula']->id,
+        'establecimiento_asignatura_id' => $escenario['malla']->id,
+        'establecimiento_periodo_ciclo_id' => $escenario['ciclo']->id,
+        'tipo' => TipoCierreEvaluacion::Examen,
+        'empleado_id' => $escenario['empleado']->id,
+        'nombre' => 'Examen primer quimestre',
+    ]);
+    $examen->calificaciones()->create([
+        'alumno_id' => $alumno->id,
+        'nota' => '10.00',
+    ]);
+    $examenFinal = EstablecimientoCierreActividad::factory()->create([
+        'establecimiento_aula_id' => $escenario['aula']->id,
+        'establecimiento_asignatura_id' => $escenario['malla']->id,
+        'establecimiento_periodo_ciclo_id' => $escenario['ciclo']->id,
+        'tipo' => TipoCierreEvaluacion::ExamenFinal,
+        'empleado_id' => $escenario['empleado']->id,
+        'nombre' => 'Examen final del periodo',
+    ]);
+    $examenFinal->calificaciones()->create([
+        'alumno_id' => $alumno->id,
+        'nota' => '9.00',
+    ]);
+
+    $filas = filasExcel(
+        $this->actingAs($escenario['secretaria'])
+            ->withSession(sesionLibreta($escenario))
+            ->get(route('secretaria.libreta-final.index', [
+                'establecimiento_aula_id' => $escenario['aula']->id,
+                'formato' => 'excel',
+            ])),
+        'libreta-final-de-calificaciones.xlsx',
+    );
+
+    expect($filas[0]['values']['informe'])->toBe('Libreta final de calificaciones')
+        ->and($filas[0]['values']['estudiante'])->toBe('Herrera Ana')
+        ->and($filas[0]['values']['asignatura'])->toBe('Matemática')
+        ->and($filas[0]['values']['primer_quimestre'])->toBe('8.60')
+        ->and($filas[0]['values']['examen_final'])->toBe('9.00')
+        ->and($filas[0]['values']['promedio_anual'])->toBe('8.68')
+        ->and($filas[0]['values']['equivalencia_cualitativa'])->toBe('Alcanza los aprendizajes requeridos');
 });
 
 it('does not include a blank insumo in the annual average', function () {

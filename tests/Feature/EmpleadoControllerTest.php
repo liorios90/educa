@@ -249,6 +249,9 @@ describe('create', function () {
             ->assertSee('Sistemas')
             ->assertSee('Secretaría')
             ->assertSee('Empleado')
+            ->assertSee('value="Rector"', false)
+            ->assertSee('value="Vicerrector"', false)
+            ->assertSee('value="Inspector"', false)
             ->assertSee('value="Docente"', false)
             ->assertDontSee('Especialidad')
             ->assertDontSee('>Cargo<', false)
@@ -355,6 +358,30 @@ describe('store', function () {
 
         expect($empleado->funcion_id)->toBeNull();
     });
+
+    it('assigns the rector, vice-rector and inspector roles', function (Role $rol) {
+        $establecimiento = Establecimiento::factory()->create();
+        $admin = adminOf($establecimiento);
+        $pais = Sys_Pais::factory()->create();
+        $provincia = Sys_Provincia::factory()->create(['pais_id' => $pais->id]);
+        $tipoContrato = Sys_TipoContrato::factory()->create();
+
+        $this->actingAs($admin)
+            ->post(route('Admin.empleados.store'), empleadoPayload($pais, $provincia, $tipoContrato, [
+                'roles' => [$rol->value],
+            ]))
+            ->assertRedirect(route('Admin.empleados'))
+            ->assertSessionHas('status', 'empleado-created');
+
+        $user = User::query()->where('email', 'luis.mora@example.com')->firstOrFail();
+
+        expect($user->hasRole($rol))->toBeTrue()
+            ->and($user->hasRole(Role::Empleado))->toBeFalse();
+    })->with([
+        'rector' => Role::Rector,
+        'vicerrector' => Role::Vicerrector,
+        'inspector' => Role::Inspector,
+    ]);
 
     it('assigns the selected roles instead of forcing Empleado', function () {
         $establecimiento = Establecimiento::factory()->create();

@@ -10,6 +10,7 @@ use App\Models\Notificacion;
 use App\Models\NotificacionArchivo;
 use App\Models\NotificacionDestinatario;
 use App\Models\Persona;
+use App\Models\Sys_Funcion;
 use App\Models\User;
 use Database\Seeders\NavigationSeeder;
 use Illuminate\Http\UploadedFile;
@@ -704,7 +705,7 @@ it('lets a recipient reply with an attachment the sender can download', function
         ->post(route('notificaciones.responder', $original), [
             'cuerpo' => 'Adjunto la autorización.',
             'archivos' => [
-                UploadedFile::fake()->createWithContent('autorizacion.txt', 'autorizado'),
+                UploadedFile::fake()->createWithContent('autorizacion.docx', 'autorizado'),
             ],
         ])
         ->assertRedirect();
@@ -714,7 +715,7 @@ it('lets a recipient reply with an attachment the sender can download', function
 
     $this->actingAs($escenario['docente'])
         ->get(route('notificaciones.show', $respuesta))
-        ->assertSee('Descargar autorizacion.txt');
+        ->assertSee('Descargar autorizacion.docx');
 
     $descarga = $this->actingAs($escenario['docente'])
         ->get(route('notificaciones.archivos.show', [$respuesta, $archivo]));
@@ -735,12 +736,12 @@ it('does not store a notification when an attachment has a forbidden format', fu
             'asunto' => 'Archivo inválido',
             'cuerpo' => 'No debería guardarse.',
             'archivos' => [
-                UploadedFile::fake()->create('virus.exe', 10, 'application/octet-stream'),
+                UploadedFile::fake()->create('presentacion.pptx', 20, 'application/vnd.openxmlformats-officedocument.presentationml.presentation'),
             ],
         ])
         ->assertRedirect(route('notificaciones.create'))
         ->assertSessionHasErrors([
-            'archivos.0' => 'El archivo no tiene un formato permitido. Usa PDF, Word, Excel, PowerPoint, imagen o texto.',
+            'archivos.0' => 'El archivo no tiene un formato permitido. Usa PDF, Word o imagen.',
         ]);
 
     $this->assertDatabaseMissing('notificaciones', ['asunto' => 'Archivo inválido']);
@@ -781,6 +782,228 @@ it('does not let a recipient open an attachment from another notification', func
     $this->actingAs($escenario['cuentaAlumno'])
         ->get(route('notificaciones.archivos.show', [$propia, $archivo]))
         ->assertNotFound();
+});
+
+function autoridadNotificacion(Establecimiento $establecimiento, string $funcion, string $apellidos, string $nombres, bool $empleadoActivo = true, bool $funcionActiva = true): User
+{
+    $cuenta = assignRole(User::factory()->create([
+        'name' => $nombres.' '.$apellidos,
+        'establecimiento_id' => $establecimiento->id,
+    ]), Role::Empleado);
+    $persona = Persona::factory()->create([
+        'user_id' => $cuenta->id,
+        'establecimiento_id' => $establecimiento->id,
+        'apellidos' => $apellidos,
+        'nombres' => $nombres,
+    ]);
+    $cargo = Sys_Funcion::factory()->create([
+        'nombre' => $funcion,
+        'activo' => $funcionActiva ? 1 : 0,
+    ]);
+    Empleado::factory()->for($persona)->create([
+        'funcion_id' => $cargo->id,
+        'activo' => $empleadoActivo ? 1 : 0,
+    ]);
+
+    return $cuenta;
+}
+
+it('offers the rector, vice-rector and inspector as copies when writing a notification', function () {
+    $escenario = escenarioNotificaciones();
+    autoridadNotificacion($escenario['establecimiento'], 'Rector/a', 'Mora', 'Luis');
+    autoridadNotificacion($escenario['establecimiento'], 'Vicerrectora', 'Paz', 'Elena');
+    autoridadNotificacion($escenario['establecimiento'], 'Inspector general', 'Vega', 'Marco');
+    autoridadNotificacion($escenario['establecimiento'], 'Docente', 'Nieto', 'Sara');
+    autoridadNotificacion($escenario['establecimiento'], 'Inspector', 'Quiroga', 'Ines', empleadoActivo: false);
+    autoridadNotificacion($escenario['establecimiento'], 'Rector', 'Luna', 'Pedro', funcionActiva: false);
+    autoridadNotificacion(Establecimiento::factory()->create(), 'Rector', 'Costa', 'Andres');
+
+    $this->actingAs($escenario['docente'])
+        ->get(route('notificaciones.create'))
+        ->assertOk()
+        ->assertSee('Con copia')
+        ->assertSee('Informa al rector, al vicerrector, al inspector o al administrador. Reciben el mismo aviso.')
+        ->assertSee('id="busqueda-copias"', false)
+        ->assertSee('aria-label="Con copia"', false)
+        ->assertSee('name="copias[]"', false)
+        ->assertSee('Mora Luis (Rector)')
+        ->assertSee('Paz Elena (Vicerrector)')
+        ->assertSee('Vega Marco (Inspector)')
+        ->assertDontSee('Nieto Sara (Rector)')
+        ->assertDontSee('Nieto Sara (Vicerrector)')
+        ->assertDontSee('Nieto Sara (Inspector)')
+        ->assertDontSee('Quiroga Ines (Inspector)')
+        ->assertDontSee('Luna Pedro (Rector)')
+        ->assertDontSee('Costa Andres');
+});
+
+it('offers an employee with the rector role as a copy', function () {
+    $escenario = escenarioNotificaciones();
+    $rector = assignRole(User::factory()->create([
+        'name' => 'Luis Mora',
+        'establecimiento_id' => $escenario['establecimiento']->id,
+    ]), Role::Rector);
+    Persona::factory()->create([
+        'user_id' => $rector->id,
+        'establecimiento_id' => $escenario['establecimiento']->id,
+        'apellidos' => 'Mora',
+        'nombres' => 'Luis',
+    ]);
+
+    $this->actingAs($escenario['docente'])
+        ->get(route('notificaciones.create'))
+        ->assertOk()
+        ->assertSee('id="busqueda-copias"', false)
+        ->assertSee('Mora Luis (Rector)')
+        ->assertSee('\u0022id\u0022:'.$rector->id, false);
+});
+
+it('shows the school administrator in con copia when the school has no rector', function () {
+    $escenario = escenarioNotificaciones();
+
+    $this->actingAs($escenario['docente'])
+        ->get(route('notificaciones.create'))
+        ->assertOk()
+        ->assertSee('Con copia')
+        ->assertSee('id="busqueda-copias"', false)
+        ->assertSee('name="copias[]"', false)
+        ->assertSee('\u0022id\u0022:'.$escenario['admin']->id, false)
+        ->assertSee('Director Andino (Administrador)');
+});
+
+it('sends a copy to the school administrator', function () {
+    $escenario = escenarioNotificaciones();
+
+    $this->actingAs($escenario['docente'])
+        ->post(route('notificaciones.store'), [
+            'destinatarios' => [$escenario['padre']->id],
+            'copias' => [$escenario['admin']->id],
+            'asunto' => 'Incidente en el recreo',
+            'cuerpo' => 'Estimado padre de familia, su hijo estuvo peleando en el recreo. Debe acercarse al colegio.',
+        ])
+        ->assertRedirect();
+
+    $notificacion = Notificacion::query()->where('asunto', 'Incidente en el recreo')->firstOrFail();
+
+    expect(NotificacionDestinatario::query()
+        ->where('notificacion_id', $notificacion->id)
+        ->where('user_id', $escenario['admin']->id)
+        ->first()
+        ?->con_copia)->toBeTrue();
+
+    $this->actingAs($escenario['admin'])
+        ->get(route('notificaciones.show', $notificacion))
+        ->assertOk()
+        ->assertSee('Con copia:')
+        ->assertSee('Director Andino (Administrador)');
+});
+
+it('keeps the con copia heading when nobody else can receive a copy', function () {
+    $escenario = escenarioNotificaciones();
+
+    $this->actingAs($escenario['admin'])
+        ->get(route('notificaciones.create'))
+        ->assertOk()
+        ->assertSee('Con copia')
+        ->assertSee('Todavía no hay rector, vicerrector, inspector ni administrador con usuario en este colegio.')
+        ->assertDontSee('name="copias[]"', false);
+});
+
+it('does not list the sender among the notification copies', function () {
+    $escenario = escenarioNotificaciones();
+    $cargo = Sys_Funcion::factory()->create([
+        'nombre' => 'Rector',
+        'activo' => 1,
+    ]);
+    Empleado::query()->where('persona_id', $escenario['docente']->persona->id)->update([
+        'funcion_id' => $cargo->id,
+    ]);
+    autoridadNotificacion($escenario['establecimiento'], 'Inspector', 'Vega', 'Marco');
+
+    $this->actingAs($escenario['docente'])
+        ->get(route('notificaciones.create'))
+        ->assertOk()
+        ->assertSee('Vega Marco (Inspector)')
+        ->assertDontSee('Perez Ana (Rector)');
+});
+
+it('sends a parent notice with copies to the rector and the inspector', function () {
+    $escenario = escenarioNotificaciones();
+    $rector = autoridadNotificacion($escenario['establecimiento'], 'Rector', 'Mora', 'Luis');
+    $inspector = autoridadNotificacion($escenario['establecimiento'], 'Inspector', 'Vega', 'Marco');
+
+    $this->actingAs($escenario['docente'])
+        ->post(route('notificaciones.store'), [
+            'destinatarios' => [$escenario['padre']->id],
+            'copias' => [$rector->id, $inspector->id],
+            'asunto' => 'Incidente en el recreo',
+            'cuerpo' => 'Estimado padre de familia, su hijo estuvo peleando en el recreo. Debe acercarse al colegio.',
+        ])
+        ->assertRedirect();
+
+    $notificacion = Notificacion::query()->where('asunto', 'Incidente en el recreo')->firstOrFail();
+    $destinos = NotificacionDestinatario::query()->where('notificacion_id', $notificacion->id)->get()->keyBy('user_id');
+
+    expect($destinos)->toHaveCount(3)
+        ->and($destinos[$escenario['padre']->id]->con_copia)->toBeFalse()
+        ->and($destinos[$rector->id]->con_copia)->toBeTrue()
+        ->and($destinos[$inspector->id]->con_copia)->toBeTrue();
+
+    $this->actingAs($rector)
+        ->get(route('notificaciones.show', $notificacion))
+        ->assertOk()
+        ->assertSee('Estimado padre de familia, su hijo estuvo peleando en el recreo. Debe acercarse al colegio.')
+        ->assertSee('Con copia:')
+        ->assertSee('Mora Luis (Rector)')
+        ->assertSee('Vega Marco (Inspector)')
+        ->assertSee('Herrera Carlos (Padre)');
+
+    $this->actingAs($escenario['docente'])
+        ->get(route('notificaciones.index', ['bandeja' => 'enviadas']))
+        ->assertOk()
+        ->assertSee('Para: Herrera Carlos (Padre)')
+        ->assertSee('Copia: Mora Luis (Rector)')
+        ->assertSee('Vega Marco (Inspector)');
+});
+
+it('rejects a colleague as a notification copy', function () {
+    $escenario = escenarioNotificaciones();
+
+    $this->actingAs($escenario['docente'])
+        ->from(route('notificaciones.create'))
+        ->post(route('notificaciones.store'), [
+            'destinatarios' => [$escenario['padre']->id],
+            'copias' => [$escenario['colega']->id],
+            'asunto' => 'Incidente en el recreo',
+            'cuerpo' => 'Estimado padre de familia, su hijo estuvo peleando en el recreo.',
+        ])
+        ->assertRedirect(route('notificaciones.create'))
+        ->assertSessionHasErrors([
+            'copias' => 'La copia solo puede incluir al rector, al vicerrector, al inspector o al administrador.',
+        ]);
+
+    expect(Notificacion::query()->count())->toBe(0);
+});
+
+it('stores a person chosen as recipient and copy only once, as a direct recipient', function () {
+    $escenario = escenarioNotificaciones();
+    $rector = autoridadNotificacion($escenario['establecimiento'], 'Rector', 'Mora', 'Luis');
+
+    $this->actingAs($escenario['docente'])
+        ->post(route('notificaciones.store'), [
+            'destinatarios' => [$escenario['padre']->id, $rector->id],
+            'copias' => [$rector->id],
+            'asunto' => 'Incidente en el recreo',
+            'cuerpo' => 'Estimado padre de familia, su hijo estuvo peleando en el recreo.',
+        ])
+        ->assertRedirect();
+
+    $notificacion = Notificacion::query()->where('asunto', 'Incidente en el recreo')->firstOrFail();
+    $destinos = NotificacionDestinatario::query()->where('notificacion_id', $notificacion->id)->get();
+
+    expect($destinos)->toHaveCount(2)
+        ->and($destinos->firstWhere('user_id', $rector->id)->con_copia)->toBeFalse()
+        ->and($destinos->firstWhere('user_id', $escenario['padre']->id)->con_copia)->toBeFalse();
 });
 
 it('shows the notifications link to every role', function () {

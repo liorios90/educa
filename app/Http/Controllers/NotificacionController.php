@@ -47,6 +47,7 @@ class NotificacionController extends Controller
         return view('notificaciones.create', [
             'destinatarios' => $this->destinatarios->para($user),
             'aulas' => $this->destinatarios->aulasPara($user),
+            'copias' => $this->destinatarios->copiasPara($user),
         ]);
     }
 
@@ -63,6 +64,7 @@ class NotificacionController extends Controller
             $datos['asunto'],
             $datos['cuerpo'],
             $this->archivosSubidos($request),
+            array_map(intval(...), $datos['copias'] ?? []),
         );
 
         return redirect()
@@ -78,7 +80,7 @@ class NotificacionController extends Controller
         abort_unless($this->bandeja->puedeVer($notificacion, $user), 404);
 
         $this->bandeja->marcarLeida($notificacion, $user);
-        $notificacion->load(['remitente.persona', 'remitente.roles', 'destinatarios.user.persona', 'destinatarios.user.roles', 'archivos']);
+        $notificacion->load(['remitente.persona', 'remitente.roles', 'destinatarios.user.persona.empleados.funcion', 'destinatarios.user.roles', 'archivos']);
 
         return view('notificaciones.show', [
             'notificacion' => $notificacion,

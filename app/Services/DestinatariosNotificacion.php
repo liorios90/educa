@@ -9,10 +9,12 @@ use App\Models\Empleado;
 use App\Models\EstablecimientoAula;
 use App\Models\EstablecimientoAulaDocente;
 use App\Models\EstablecimientoMatricula;
+use App\Models\NotificacionDestinatario;
 use App\Models\Padre;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 class DestinatariosNotificacion
 {
@@ -54,6 +56,132 @@ class DestinatariosNotificacion
             ->map(fn (array $ficha): int => (int) $ficha['user']->id)
             ->values()
             ->all();
+    }
+
+    /**
+     * @return Collection<int, array{id: int, nombre: string, cargo: string}>
+     */
+    public function copiasPara(User $user): Collection
+    {
+        if ($user->establecimiento_id === null) {
+            return collect();
+        }
+
+        $copias = $this->copiasPorFuncion($user)->keyBy('id');
+
+        foreach ($this->usuariosConRoles($user, [Role::Rector, Role::Vicerrector, Role::Inspector, Role::Admin]) as $cuenta) {
+            $id = (int) $cuenta->id;
+            $cargos = $this->cargosPorRol($cuenta);
+
+            if ($cargos !== []) {
+                $copias->put($id, [
+                    'id' => $id,
+                    'nombre' => $cuenta->nombreVisible(),
+                    'cargo' => implode(', ', $cargos),
+                ]);
+
+                continue;
+            }
+
+            if ($copias->has($id) || ! $cuenta->hasRole(Role::Admin)) {
+                continue;
+            }
+
+            $copias->put($id, [
+                'id' => $id,
+                'nombre' => $cuenta->nombreVisible(),
+                'cargo' => 'Administrador',
+            ]);
+        }
+
+        return $copias
+            ->sort(function (array $primera, array $segunda): int {
+                $orden = $this->ordenCargo(explode(', ', $primera['cargo'])[0]) <=> $this->ordenCargo(explode(', ', $segunda['cargo'])[0]);
+
+                if ($orden !== 0) {
+                    return $orden;
+                }
+
+                $nombre = strnatcasecmp($primera['nombre'], $segunda['nombre']);
+
+                if ($nombre !== 0) {
+                    return $nombre;
+                }
+
+                return $primera['id'] <=> $segunda['id'];
+            })
+            ->values();
+    }
+
+    /**
+     * @return Collection<int, array{id: int, nombre: string, cargo: string}>
+     */
+    private function copiasPorFuncion(User $user): Collection
+    {
+        return Empleado::query()
+            ->with(['persona.user', 'funcion'])
+            ->where('activo', true)
+            ->whereHas('funcion', fn ($query) => $query->where('activo', true))
+            ->whereHas('persona', fn ($query) => $query
+                ->where('establecimiento_id', $user->establecimiento_id)
+                ->whereHas('user', fn ($cuenta) => $cuenta
+                    ->where('establecimiento_id', $user->establecimiento_id)
+                    ->whereKeyNot($user->id)))
+            ->get()
+            ->map(function (Empleado $empleado): ?array {
+                $cargo = $this->cargoDeAutoridad((string) $empleado->funcion?->nombre);
+                $cuenta = $empleado->persona?->user;
+
+                if ($cargo === null || ! $cuenta instanceof User) {
+                    return null;
+                }
+
+                return [
+                    'id' => (int) $cuenta->id,
+                    'nombre' => $cuenta->nombreVisible(),
+                    'cargo' => $cargo,
+                ];
+            })
+            ->filter()
+            ->groupBy('id')
+            ->map(function (Collection $filas): array {
+                /** @var array{id: int, nombre: string, cargo: string} $primera */
+                $primera = $filas->first();
+                $cargos = $this->ordenarCargos($filas->pluck('cargo')->unique()->all());
+
+                return [
+                    'id' => $primera['id'],
+                    'nombre' => $primera['nombre'],
+                    'cargo' => implode(', ', $cargos),
+                ];
+            })
+            ->values();
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function idsCopia(User $user): array
+    {
+        return $this->copiasPara($user)
+            ->pluck('id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all();
+    }
+
+    public function etiquetaDestino(NotificacionDestinatario $destino): string
+    {
+        $cuenta = $destino->user;
+
+        if (! $cuenta instanceof User) {
+            return 'Destinatario';
+        }
+
+        if ($destino->con_copia) {
+            return $this->etiquetaCopia($cuenta);
+        }
+
+        return $cuenta->etiquetaConRol();
     }
 
     /**
@@ -278,6 +406,85 @@ class DestinatariosNotificacion
             ->get();
     }
 
+    /**
+     * @return list<string>
+     */
+    private function cargosPorRol(User $cuenta): array
+    {
+        $cuenta->loadMissing('roles');
+        $cargos = [];
+
+        foreach ([Role::Rector, Role::Vicerrector, Role::Inspector] as $rol) {
+            if ($cuenta->hasRole($rol)) {
+                $cargos[] = $rol->label();
+            }
+        }
+
+        return $this->ordenarCargos($cargos);
+    }
+
+    private function cargoDeAutoridad(string $nombre): ?string
+    {
+        $texto = mb_strtolower(Str::ascii($nombre));
+
+        if (str_contains($texto, 'vicerrector')) {
+            return 'Vicerrector';
+        }
+
+        if (str_contains($texto, 'rector')) {
+            return 'Rector';
+        }
+
+        if (str_contains($texto, 'inspector')) {
+            return 'Inspector';
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  list<string>  $cargos
+     * @return list<string>
+     */
+    private function ordenarCargos(array $cargos): array
+    {
+        usort($cargos, fn (string $primero, string $segundo): int => $this->ordenCargo($primero) <=> $this->ordenCargo($segundo));
+
+        return array_values($cargos);
+    }
+
+    private function ordenCargo(string $cargo): int
+    {
+        return match ($cargo) {
+            'Rector' => 0,
+            'Vicerrector' => 1,
+            'Inspector' => 2,
+            'Administrador' => 3,
+            default => 4,
+        };
+    }
+
+    private function etiquetaCopia(User $cuenta): string
+    {
+        $cuenta->loadMissing(['persona.empleados.funcion', 'roles']);
+
+        $cargos = $this->ordenarCargos(array_values(array_unique([
+            ...array_filter(array_map(
+                fn (Empleado $empleado): ?string => $this->cargoDeAutoridad((string) $empleado->funcion?->nombre),
+                $cuenta->persona?->empleados?->all() ?? [],
+            )),
+            ...$this->cargosPorRol($cuenta),
+        ])));
+
+        if ($cargos === [] && $cuenta->hasRole(Role::Admin)) {
+            $cargos = ['Administrador'];
+        }
+
+        $nombre = $cuenta->nombreVisible();
+
+        return $cargos === [] ? $nombre : $nombre.' ('.implode(', ', array_unique($cargos)).')';
+    }
+
     private function rolDe(User $user): ?Role
     {
         return $this->activeRole->get($user)
@@ -308,7 +515,7 @@ class DestinatariosNotificacion
     {
         $claves = [];
 
-        foreach ([Role::Docente, Role::Padre, Role::Alumno, Role::Admin, Role::Secretaria, Role::Sistemas, Role::Empleado] as $rol) {
+        foreach ([Role::Rector, Role::Vicerrector, Role::Inspector, Role::Docente, Role::Padre, Role::Alumno, Role::Admin, Role::Secretaria, Role::Sistemas, Role::Empleado] as $rol) {
             if ($destinatario->hasRole($rol)) {
                 $claves[] = $rol->value;
             }
@@ -323,7 +530,7 @@ class DestinatariosNotificacion
         $aulas = $this->aulasDe($destinatario, $actor);
         $partes = [];
 
-        foreach ([Role::Docente, Role::Padre, Role::Alumno, Role::Admin, Role::Secretaria, Role::Sistemas, Role::Empleado] as $rol) {
+        foreach ([Role::Rector, Role::Vicerrector, Role::Inspector, Role::Docente, Role::Padre, Role::Alumno, Role::Admin, Role::Secretaria, Role::Sistemas, Role::Empleado] as $rol) {
             if (! $destinatario->hasRole($rol)) {
                 continue;
             }

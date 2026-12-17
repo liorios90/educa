@@ -33,6 +33,7 @@ it('lists classrooms before generating promotion certificates', function () {
         ->withSession(sesionLibreta($escenario))
         ->get(route('secretaria.certificado-promocion.index'))
         ->assertSee('Certificado de promoción')
+        ->assertSee('Descargar Excel')
         ->assertSee('8vo Básica A')
         ->assertSee('8vo Básica B')
         ->assertDontSee('Matemática');
@@ -77,6 +78,50 @@ it('certifies promotion to the next grade when every subject reaches 7.00', func
         ->assertSee('Alcanza los aprendizajes requeridos')
         ->assertSee('Es promovido/a a 9no de básica')
         ->assertDontSee('No reúne los requisitos de promoción');
+});
+
+it('downloads the promotion certificate as an excel file', function () {
+    $escenario = escenarioLibreta();
+    $escenario['aula']->load('establecimientoGrado.grado');
+    Sys_Grado::factory()->create([
+        'subnivel_id' => $escenario['aula']->establecimientoGrado->grado->subnivel_id,
+        'nombre' => '9no de básica',
+    ]);
+    $alumno = alumnoDelEstablecimiento($escenario['establecimiento'], 'Herrera');
+    $alumno->persona->update(['identificacion' => '1712345678']);
+    matricularAlumnoLibreta($escenario['aula'], $alumno);
+    ['detalle' => $detalle] = asignarTipoInsumoLibreta($escenario);
+    actividadLibreta($escenario, $detalle, $alumno, 'Tarea 1', '8.00');
+    $examen = EstablecimientoCierreActividad::factory()->create([
+        'establecimiento_aula_id' => $escenario['aula']->id,
+        'establecimiento_asignatura_id' => $escenario['malla']->id,
+        'establecimiento_periodo_ciclo_id' => $escenario['ciclo']->id,
+        'tipo' => TipoCierreEvaluacion::Examen,
+        'empleado_id' => $escenario['empleado']->id,
+        'nombre' => 'Examen primer quimestre',
+    ]);
+    $examen->calificaciones()->create([
+        'alumno_id' => $alumno->id,
+        'nota' => '10.00',
+    ]);
+
+    $filas = filasExcel(
+        $this->actingAs($escenario['secretaria'])
+            ->withSession(sesionLibreta($escenario))
+            ->get(route('secretaria.certificado-promocion.index', [
+                'establecimiento_aula_id' => $escenario['aula']->id,
+                'formato' => 'excel',
+            ])),
+        'certificado-de-promocion.xlsx',
+    );
+
+    expect($filas[0]['values']['informe'])->toBe('Certificado de promoción')
+        ->and($filas[0]['values']['estudiante'])->toBe('Herrera Ana')
+        ->and($filas[0]['values']['identificación'])->toBe('1712345678')
+        ->and($filas[0]['values']['asignatura'])->toBe('Matemática')
+        ->and($filas[0]['values']['promedio_anual'])->toBe('8.60')
+        ->and($filas[0]['values']['equivalencia_cualitativa'])->toBe('Alcanza los aprendizajes requeridos')
+        ->and($filas[0]['values']['promoción'])->toContain('Es promovido/a a 9no de básica');
 });
 
 it('does not promote a student when a quantitative subject has no annual grade', function () {

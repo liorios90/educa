@@ -15,6 +15,9 @@
             @php
                 $nombreRemitente = $notificacion->remitente?->nombreVisible() ?? 'Remitente';
                 $etiquetaRemitente = $notificacion->remitente?->etiquetaConRol() ?? $nombreRemitente;
+                $etiquetas = app(\App\Services\DestinatariosNotificacion::class);
+                $para = $notificacion->destinatarios->reject(fn ($destino) => (bool) $destino->con_copia);
+                $copias = $notificacion->destinatarios->filter(fn ($destino) => (bool) $destino->con_copia);
             @endphp
 
             <article class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -26,9 +29,17 @@
                     <div class="flex flex-wrap gap-2">
                         <dt class="font-semibold text-slate-800">Para:</dt>
                         <dd>
-                            {{ $notificacion->destinatarios->map(fn ($destino) => $destino->user?->etiquetaConRol() ?? 'Destinatario')->join(', ') }}
+                            {{ $para->map(fn ($destino) => $etiquetas->etiquetaDestino($destino))->join(', ') }}
                         </dd>
                     </div>
+                    @if ($copias->isNotEmpty())
+                        <div class="flex flex-wrap gap-2">
+                            <dt class="font-semibold text-slate-800">Con copia:</dt>
+                            <dd>
+                                {{ $copias->map(fn ($destino) => $etiquetas->etiquetaDestino($destino))->join(', ') }}
+                            </dd>
+                        </div>
+                    @endif
                     <div class="flex flex-wrap gap-2">
                         <dt class="font-semibold text-slate-800">Fecha:</dt>
                         <dd>{{ $notificacion->created_at?->format('d/m/Y H:i') }}</dd>
@@ -85,10 +96,10 @@
                                 name="archivos[]"
                                 type="file"
                                 multiple
-                                accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,application/pdf,image/jpeg,image/png,image/webp"
+                                accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
                                 class="mt-1 block w-full text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
                             >
-                            <p class="mt-1 text-xs text-slate-500">Opcional. Hasta 5 archivos, de 10 MB cada uno.</p>
+                            <p class="mt-1 text-xs text-slate-500">Opcional. Hasta 5 archivos, de 10 MB cada uno. PDF, Word o imagen.</p>
                             <x-input-error class="mt-2" :messages="$errors->get('archivos')" />
                             <x-input-error class="mt-2" :messages="$errors->get('archivos.*')" />
                         </div>

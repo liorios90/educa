@@ -65,6 +65,9 @@ class User extends Authenticatable
         $this->loadMissing('roles');
 
         $etiquetas = collect([
+            Role::Rector,
+            Role::Vicerrector,
+            Role::Inspector,
             Role::Docente,
             Role::Padre,
             Role::Alumno,

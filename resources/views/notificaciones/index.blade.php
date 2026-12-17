@@ -33,6 +33,9 @@
                     @php
                         $nombreRemitente = $notificacion->remitente?->etiquetaConRol() ?? 'Remitente';
                         $noLeida = (bool) ($notificacion->no_leida ?? false);
+                        $etiquetas = $enviadas ? app(\App\Services\DestinatariosNotificacion::class) : null;
+                        $para = $enviadas ? $notificacion->destinatarios->reject(fn ($destino) => (bool) $destino->con_copia) : collect();
+                        $copias = $enviadas ? $notificacion->destinatarios->filter(fn ($destino) => (bool) $destino->con_copia) : collect();
                     @endphp
                     <a
                         href="{{ route('notificaciones.show', $notificacion) }}"
@@ -40,7 +43,14 @@
                     >
                         <div class="flex flex-wrap items-baseline justify-between gap-3">
                             <p class="text-sm {{ $noLeida ? 'font-semibold text-slate-900' : 'font-medium text-slate-700' }}">
-                                {{ $enviadas ? 'Para: '.$notificacion->destinatarios->map(fn ($destino) => $destino->user?->etiquetaConRol() ?? 'Destinatario')->join(', ') : 'De: '.$nombreRemitente }}
+                                @if ($enviadas)
+                                    Para: {{ $para->map(fn ($destino) => $etiquetas->etiquetaDestino($destino))->join(', ') }}
+                                    @if ($copias->isNotEmpty())
+                                        <span class="font-normal text-slate-500">· Copia: {{ $copias->map(fn ($destino) => $etiquetas->etiquetaDestino($destino))->join(', ') }}</span>
+                                    @endif
+                                @else
+                                    De: {{ $nombreRemitente }}
+                                @endif
                             </p>
                             <p class="text-xs text-slate-400">{{ $notificacion->created_at?->format('d/m/Y H:i') }}</p>
                         </div>

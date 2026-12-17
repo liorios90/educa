@@ -16,17 +16,23 @@ class BandejaNotificaciones
     /**
      * @param  list<int>  $destinatarioIds
      * @param  list<UploadedFile>  $archivos
+     * @param  list<int>  $copiaIds
      */
-    public function enviar(User $remitente, array $destinatarioIds, string $asunto, string $cuerpo, array $archivos = []): Notificacion
+    public function enviar(User $remitente, array $destinatarioIds, string $asunto, string $cuerpo, array $archivos = [], array $copiaIds = []): Notificacion
     {
         $ids = collect($destinatarioIds)
             ->map(fn (mixed $id): int => (int) $id)
             ->unique()
             ->values();
+        $copias = collect($copiaIds)
+            ->map(fn (mixed $id): int => (int) $id)
+            ->unique()
+            ->diff($ids)
+            ->values();
         $guardados = [];
 
         try {
-            return DB::transaction(function () use ($remitente, $ids, $asunto, $cuerpo, $archivos, &$guardados): Notificacion {
+            return DB::transaction(function () use ($remitente, $ids, $copias, $asunto, $cuerpo, $archivos, &$guardados): Notificacion {
                 $notificacion = Notificacion::query()->create([
                     'establecimiento_id' => $remitente->establecimiento_id,
                     'remitente_id' => $remitente->id,
@@ -37,6 +43,14 @@ class BandejaNotificaciones
                 foreach ($ids as $destinatarioId) {
                     $notificacion->destinatarios()->create([
                         'user_id' => $destinatarioId,
+                        'con_copia' => false,
+                    ]);
+                }
+
+                foreach ($copias as $copiaId) {
+                    $notificacion->destinatarios()->create([
+                        'user_id' => $copiaId,
+                        'con_copia' => true,
                     ]);
                 }
 
@@ -91,7 +105,7 @@ class BandejaNotificaciones
     public function enviadas(User $user): LengthAwarePaginator
     {
         return Notificacion::query()
-            ->with(['destinatarios.user.persona', 'destinatarios.user.roles'])
+            ->with(['destinatarios.user.persona.empleados.funcion', 'destinatarios.user.roles'])
             ->withCount('archivos')
             ->where('remitente_id', $user->id)
             ->latest('id')

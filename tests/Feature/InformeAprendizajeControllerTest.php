@@ -57,6 +57,7 @@ it('lists classrooms and report filters before generating a report', function ()
         ->assertSee('Primer quimestre')
         ->assertSee('Informe parcial')
         ->assertSee('Informe quimestral')
+        ->assertSee('Descargar Excel')
         ->assertDontSee('Informe parcial de aprendizaje')
         ->assertDontSee('Matemática');
 });
@@ -208,6 +209,91 @@ it('does not show a classroom from another school', function () {
         ->withSession(sesionLibreta($escenario))
         ->get(route('secretaria.informes-aprendizaje.index', parametrosInformeAprendizaje($ajeno)))
         ->assertNotFound();
+});
+
+it('downloads the selected partial report as an excel file', function () {
+    $escenario = escenarioLibreta();
+    $alumno = alumnoDelEstablecimiento($escenario['establecimiento'], 'Herrera');
+    matricularAlumnoLibreta($escenario['aula'], $alumno);
+    ['detalle' => $detalle] = asignarTipoInsumoLibreta($escenario);
+    actividadLibreta($escenario, $detalle, $alumno, 'Tarea 1', '8.00');
+    $segundo = actividadLibreta($escenario, $detalle, $alumno, 'Tarea 2', '10.00');
+    $segundo->update(['parcial_numero' => 2]);
+
+    $filas = filasExcel(
+        $this->actingAs($escenario['secretaria'])
+            ->withSession(sesionLibreta($escenario))
+            ->get(route('secretaria.informes-aprendizaje.index', [
+                ...parametrosInformeAprendizaje($escenario),
+                'formato' => 'excel',
+            ])),
+        'informe-parcial-de-aprendizaje.xlsx',
+    );
+
+    expect($filas)->toHaveCount(1)
+        ->and($filas[0]['values']['informe'])->toBe('Informe parcial de aprendizaje')
+        ->and($filas[0]['values']['estudiante'])->toBe('Herrera Ana')
+        ->and($filas[0]['values']['asignatura'])->toBe('Matemática')
+        ->and($filas[0]['values']['calificación'])->toBe('8.00')
+        ->and($filas[0]['values']['equivalencia_cualitativa'])->toBe('Alcanza los aprendizajes requeridos')
+        ->and(implode(' ', $filas[0]['values']))->not->toContain('10.00');
+});
+
+it('downloads the quimestral report as an excel file', function () {
+    $escenario = escenarioLibreta();
+    $alumno = alumnoDelEstablecimiento($escenario['establecimiento'], 'Castro');
+    matricularAlumnoLibreta($escenario['aula'], $alumno);
+    ['detalle' => $detalle] = asignarTipoInsumoLibreta($escenario);
+    actividadLibreta($escenario, $detalle, $alumno, 'Tarea 1', '8.00');
+    $examen = EstablecimientoCierreActividad::factory()->create([
+        'establecimiento_aula_id' => $escenario['aula']->id,
+        'establecimiento_asignatura_id' => $escenario['malla']->id,
+        'establecimiento_periodo_ciclo_id' => $escenario['ciclo']->id,
+        'tipo' => TipoCierreEvaluacion::Examen,
+        'empleado_id' => $escenario['empleado']->id,
+        'nombre' => 'Examen primer quimestre',
+    ]);
+    $examen->calificaciones()->create([
+        'alumno_id' => $alumno->id,
+        'nota' => '10.00',
+    ]);
+
+    $filas = filasExcel(
+        $this->actingAs($escenario['secretaria'])
+            ->withSession(sesionLibreta($escenario))
+            ->get(route('secretaria.informes-aprendizaje.index', [
+                ...parametrosInformeAprendizaje($escenario, 'ciclo'),
+                'formato' => 'excel',
+            ])),
+        'informe-quimestral-de-aprendizaje.xlsx',
+    );
+
+    expect($filas[0]['values']['informe'])->toBe('Informe quimestral de aprendizaje')
+        ->and($filas[0]['values']['estudiante'])->toBe('Castro Ana')
+        ->and($filas[0]['values']['calificación'])->toBe('8.60');
+});
+
+it('downloads the trimestral report as an excel file', function () {
+    $escenario = escenarioLibreta([
+        'esquema_ciclo' => EsquemaCiclo::Trimestres,
+        'ciclo' => 'Primer trimestre',
+    ]);
+    $alumno = alumnoDelEstablecimiento($escenario['establecimiento'], 'Mora');
+    matricularAlumnoLibreta($escenario['aula'], $alumno);
+
+    $filas = filasExcel(
+        $this->actingAs($escenario['secretaria'])
+            ->withSession(sesionLibreta($escenario))
+            ->get(route('secretaria.informes-aprendizaje.index', [
+                ...parametrosInformeAprendizaje($escenario, 'ciclo'),
+                'formato' => 'excel',
+            ])),
+        'informe-trimestral-de-aprendizaje.xlsx',
+    );
+
+    expect($filas[0]['values']['informe'])->toBe('Informe trimestral de aprendizaje')
+        ->and($filas[0]['values']['ciclo'])->toBe('Primer trimestre')
+        ->and($filas[0]['values']['estudiante'])->toBe('Mora Ana');
 });
 
 it('escapes dangerous characters in the student name', function () {

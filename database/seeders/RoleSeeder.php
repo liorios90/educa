@@ -20,6 +20,9 @@ class RoleSeeder extends Seeder
         $admin = Role::findOrCreate(RoleName::Admin->value, 'web');
         Role::findOrCreate(RoleName::Sistemas->value, 'web');
         Role::findOrCreate(RoleName::Secretaria->value, 'web');
+        Role::findOrCreate(RoleName::Rector->value, 'web');
+        Role::findOrCreate(RoleName::Vicerrector->value, 'web');
+        Role::findOrCreate(RoleName::Inspector->value, 'web');
         Role::findOrCreate(RoleName::Padre->value, 'web');
         Role::findOrCreate(RoleName::Alumno->value, 'web');
         Role::findOrCreate(RoleName::Empleado->value, 'web');

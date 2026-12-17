@@ -35,9 +35,12 @@ use App\Models\Sys_Subnivel;
 use App\Models\TipoInsumo;
 use App\Models\TipoInsumoDetalle;
 use App\Models\User;
+use App\Services\SpreadsheetReader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
 use Spatie\Permission\Models\Role as RoleModel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Tests\TestCase;
 
 /*
@@ -357,6 +360,18 @@ function cursoDeOctavo(): array
         'optativa',
         'bachillerato',
     );
+}
+
+/**
+ * @return list<array{num_fila: int, values: array<string, string>}>
+ */
+function filasExcel(TestResponse $response, string $nombre): array
+{
+    $response->assertDownload($nombre);
+    $archivo = $response->baseResponse;
+    expect($archivo)->toBeInstanceOf(BinaryFileResponse::class);
+
+    return app(SpreadsheetReader::class)->rows($archivo->getFile()->getPathname(), 'xlsx');
 }
 
 /**

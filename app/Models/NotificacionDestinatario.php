@@ -20,6 +20,7 @@ class NotificacionDestinatario extends Model
     protected $fillable = [
         'notificacion_id',
         'user_id',
+        'con_copia',
         'leida_at',
     ];
 
@@ -29,6 +30,7 @@ class NotificacionDestinatario extends Model
     protected function casts(): array
     {
         return [
+            'con_copia' => 'boolean',
             'leida_at' => 'datetime',
         ];
     }

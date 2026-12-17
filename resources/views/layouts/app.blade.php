@@ -16,6 +16,7 @@
         <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
+        @include('partials.apariencia-css')
     </head>
     <body class="font-sans antialiased">
         <div

@@ -79,7 +79,7 @@ test('profile includes the appearance choices', function () {
         ->assertSee('Oscuro')
         ->assertSee('data-apariencia="sistema"', false)
         ->assertSee('aria-pressed="true"', false)
-        ->assertSee('css/apariencia.css', false);
+        ->assertSee('html.dark', false);
 });
 
 test('the chosen dark appearance is saved and applied to the screen', function () {

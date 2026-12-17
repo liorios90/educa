@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Auth\ActiveDocenteContexto;
+use App\Auth\ClaseDelHorario;
 use App\Auth\DocenteContexto;
 use App\Enums\TipoContenidoTarea;
 use App\Http\Requests\CalificarTareaRequest;
@@ -28,30 +29,46 @@ class TareaDocenteController extends Controller
         private AsignacionesDocente $asignaciones,
         private ActiveDocenteContexto $contexto,
         private TareasDocente $tareas,
+        private ClaseDelHorario $claseHorario,
     ) {}
 
     public function index(Request $request): View
     {
         /** @var User $user */
         $user = $request->user();
-        $actual = $this->contexto->get($user);
+        $actual = $this->claseHorario->aplicarDocente($user);
+        $seleccion = $this->claseHorario->seleccion(
+            $user,
+            $actual?->aula->id,
+            $actual?->asignatura->id,
+            $actual?->ciclo->id,
+            $actual?->parcialNumero,
+        );
 
         return view('docente.tareas.index', [
             'aulas' => $this->asignaciones->aulasSelector($user),
             'contexto' => $actual,
             'tareas' => $actual === null ? collect() : $this->tareas->listar($user, $actual),
             'seleccion' => [
-                'aula' => old('establecimiento_aula_id', $actual?->aula->id),
-                'asignatura' => old('establecimiento_asignatura_id', $actual?->asignatura->id),
-                'ciclo' => old('establecimiento_periodo_ciclo_id', $actual?->ciclo->id),
-                'parcial' => old('parcial_numero', $actual?->parcialNumero),
+                'aula' => old('establecimiento_aula_id', $seleccion['aula']),
+                'asignatura' => old('establecimiento_asignatura_id', $seleccion['asignatura']),
+                'ciclo' => old('establecimiento_periodo_ciclo_id', $seleccion['ciclo']),
+                'parcial' => old('parcial_numero', $seleccion['parcial']),
             ],
         ]);
     }
 
     public function storeContexto(SelectDocenteContextoRequest $request): RedirectResponse
     {
-        $this->contexto->set($request->contexto());
+        $contexto = $request->contexto();
+        $this->contexto->set($contexto);
+        $this->claseHorario->guardar(
+            $request->user(),
+            $contexto->aula->id,
+            $contexto->asignatura->id,
+            $contexto->ciclo->id,
+            $contexto->parcialNumero,
+        );
 
         return redirect()->route('Docente.tareas.index');
     }
@@ -60,7 +77,7 @@ class TareaDocenteController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $actual = $this->contexto->get($user);
+        $actual = $this->claseHorario->aplicarDocente($user);
 
         if ($actual === null) {
             return redirect()->route('Docente.tareas.index');

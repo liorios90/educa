@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\EstablecimientoAulaDocente;
 use App\Models\HorarioClase;
+use App\Models\NavigationItem;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -24,13 +25,11 @@ class HorarioDocenteController extends Controller
                 ->where('establecimiento_id', $user->establecimiento_id)
                 ->whereHas('periodo', fn ($periodo) => $periodo->activo()))
             ->get()
-            ->filter(fn (EstablecimientoAulaDocente $asignacion): bool =>
-                $asignacion->malla?->asignatura !== null || $asignacion->malla?->asignaturaPropia !== null
+            ->filter(fn (EstablecimientoAulaDocente $asignacion): bool => $asignacion->malla?->asignatura !== null || $asignacion->malla?->asignaturaPropia !== null
             )
             ->values();
 
-        $asignacionesPorAulaAsignatura = $asignaciones->keyBy(fn (EstablecimientoAulaDocente $asignacion): string =>
-            $asignacion->establecimiento_aula_id.':'.$asignacion->establecimiento_asignatura_id
+        $asignacionesPorAulaAsignatura = $asignaciones->keyBy(fn (EstablecimientoAulaDocente $asignacion): string => $asignacion->establecimiento_aula_id.':'.$asignacion->establecimiento_asignatura_id
         );
 
         $horarios = HorarioClase::query()
@@ -51,6 +50,8 @@ class HorarioDocenteController extends Controller
                     'inicio' => substr($horario->hora_inicio, 0, 5),
                     'fin' => substr($horario->hora_fin, 0, 5),
                     'asignatura' => $horario->malla?->asignaturaPropia?->nombre ?? $horario->malla?->asignatura?->nombre ?? 'Asignatura',
+                    'aula_id' => (int) $horario->establecimiento_aula_id,
+                    'asignatura_id' => (int) $horario->establecimiento_asignatura_id,
                     'aula' => $horario->aula?->etiqueta() ?? 'Aula',
                     'docente' => trim(($asignacion->empleado?->persona?->apellidos ?? '').' '.($asignacion->empleado?->persona?->nombres ?? '')),
                 ];
@@ -59,12 +60,32 @@ class HorarioDocenteController extends Controller
 
         $asignaturasYAulas = $asignaciones->map(fn (EstablecimientoAulaDocente $asignacion): array => [
             'asignatura' => $asignacion->malla->asignaturaPropia?->nombre ?? $asignacion->malla->asignatura?->nombre ?? 'Asignatura',
+            'aula_id' => (int) $asignacion->establecimiento_aula_id,
             'aula' => $asignacion->aula?->etiqueta() ?? 'Aula',
         ])->values();
 
         return view('docente-horarios', [
             'horariosDocente' => $horarios,
             'asignaturasYAulasDocente' => $asignaturasYAulas,
+            'menuInsumos' => $this->menuInsumos($user),
         ]);
+    }
+
+    private function menuInsumos(User $user): ?int
+    {
+        $insumos = NavigationItem::query()
+            ->with('roles')
+            ->where('label', 'Insumos')
+            ->where('is_group', true)
+            ->where('route_name', 'navigation.hub')
+            ->whereNull('parent_id')
+            ->where('is_active', true)
+            ->first();
+
+        if (! $insumos instanceof NavigationItem || ! $insumos->displaysAsScreen() || ! $insumos->isVisibleTo($user)) {
+            return null;
+        }
+
+        return $insumos->id;
     }
 }

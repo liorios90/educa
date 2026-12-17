@@ -30,6 +30,22 @@
                     }
 
                     $minutoFinHorario = min($minutoFinHorario, 24 * 60);
+                    $tonosAula = [
+                        'border-sky-300 bg-sky-50 text-sky-950 ring-sky-100',
+                        'border-emerald-300 bg-emerald-50 text-emerald-950 ring-emerald-100',
+                        'border-amber-300 bg-amber-50 text-amber-950 ring-amber-100',
+                        'border-violet-300 bg-violet-50 text-violet-950 ring-violet-100',
+                        'border-rose-300 bg-rose-50 text-rose-950 ring-rose-100',
+                        'border-cyan-300 bg-cyan-50 text-cyan-950 ring-cyan-100',
+                        'border-orange-300 bg-orange-50 text-orange-950 ring-orange-100',
+                        'border-fuchsia-300 bg-fuchsia-50 text-fuchsia-950 ring-fuchsia-100',
+                    ];
+                    $tonoPorAula = [];
+
+                    foreach ($horariosDocente->unique('aula_id')->sortBy(fn (array $clase): string => $clase['aula'].'-'.$clase['aula_id'])->values() as $indice => $clase) {
+                        $tonoPorAula[$clase['aula_id']] = $tonosAula[$indice % count($tonosAula)];
+                    }
+
                     $franjasHorario = [];
 
                     for ($minuto = $minutoInicioHorario; $minuto < $minutoFinHorario; $minuto += 15) {
@@ -80,15 +96,21 @@
                                         $filaClaseInicio = intdiv($minutosClaseInicio - $minutoInicioHorario, 15) + 2;
                                         $filasClase = max(1, (int) ceil(($minutosClaseFin - $minutosClaseInicio) / 15));
                                     @endphp
-                                    <article
-                                        class="z-10 m-1 flex min-h-0 flex-col justify-center overflow-hidden rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50 to-white px-2.5 py-1.5 text-indigo-950 shadow-sm ring-1 ring-indigo-100/70 transition hover:z-30 hover:shadow-md"
+                                    @php $etiquetaClase = $menuInsumos ? 'a' : 'div'; @endphp
+                                    <{{ $etiquetaClase }}
+                                        @if ($menuInsumos) href="{{ route('navigation.hub', ['navigationItem' => $menuInsumos, 'aula' => $clase['aula_id'], 'asignatura' => $clase['asignatura_id']]) }}" @endif
+                                        @class([
+                                            'z-10 m-1 flex min-h-0 flex-col justify-center overflow-hidden rounded-xl border border-l-4 px-2.5 py-1.5 shadow-sm ring-1 transition hover:z-30 hover:shadow-md',
+                                            'cursor-pointer no-underline' => $menuInsumos !== null,
+                                            $tonoPorAula[$clase['aula_id']],
+                                        ])
                                         style="grid-column: {{ $clase['dia'] + 1 }}; grid-row: {{ $filaClaseInicio }} / span {{ $filasClase }}"
-                                        title="{{ ($diasSemana[$clase['dia']] ?? 'Día').' · '.$clase['inicio'].'–'.$clase['fin'].' · '.$clase['asignatura'].' ·  '.$clase['aula'] }}"
+                                        title="{{ ($diasSemana[$clase['dia']] ?? 'Día').' · '.$clase['inicio'].'–'.$clase['fin'].' · '.$clase['asignatura'].' · '.$clase['aula'].($clase['docente'] !== '' ? ' · '.$clase['docente'] : '') }}"
                                     >
-                                        <span class="truncate text-xs font-bold leading-tight">{{ $clase['asignatura'] }}</span>
-                                        <span class="mt-0.5 truncate text-[10px] font-medium text-indigo-800">{{ $clase['inicio'] }}–{{ $clase['fin'] }} · {{ $clase['docente'] ?: 'Docente' }}</span>
-                                        <span class="mt-0.5 truncate text-[10px] text-slate-600">Aula: {{ $clase['aula'] }}</span>
-                                    </article>
+                                        <span class="truncate text-xs font-semibold leading-tight opacity-80">{{ $clase['asignatura'] }}</span>
+                                        <span class="mt-0.5 truncate text-sm font-bold leading-tight">{{ $clase['aula'] }}</span>
+                                        <span class="mt-0.5 truncate text-[10px] font-medium opacity-75">{{ $clase['inicio'] }}–{{ $clase['fin'] }}</span>
+                                    </{{ $etiquetaClase }}>
                                 @endforeach
                             </div>
                         </div>
@@ -100,13 +122,30 @@
                         <h3 class="text-lg font-semibold text-slate-900">Mis asignaturas y aulas</h3>
                         <p class="mt-1 text-sm text-slate-500">Aún no tienes clases programadas. Estas son las asignaturas y aulas que tienes asignadas.</p>
                     </div>
+                    @php
+                        $tonosAula = [
+                            'border-sky-300 bg-sky-50 text-sky-950',
+                            'border-emerald-300 bg-emerald-50 text-emerald-950',
+                            'border-amber-300 bg-amber-50 text-amber-950',
+                            'border-violet-300 bg-violet-50 text-violet-950',
+                            'border-rose-300 bg-rose-50 text-rose-950',
+                            'border-cyan-300 bg-cyan-50 text-cyan-950',
+                            'border-orange-300 bg-orange-50 text-orange-950',
+                            'border-fuchsia-300 bg-fuchsia-50 text-fuchsia-950',
+                        ];
+                        $tonoPorAula = [];
+
+                        foreach ($asignaturasYAulasDocente->unique('aula_id')->sortBy(fn (array $asignacion): string => $asignacion['aula'].'-'.$asignacion['aula_id'])->values() as $indice => $asignacion) {
+                            $tonoPorAula[$asignacion['aula_id']] = $tonosAula[$indice % count($tonosAula)];
+                        }
+                    @endphp
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         @foreach ($asignaturasYAulasDocente as $asignacion)
-                            <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                                <p class="text-xs font-semibold uppercase tracking-wide text-indigo-600">Asignatura</p>
-                                <h4 class="mt-1 text-base font-semibold text-slate-900">{{ $asignacion['asignatura'] }}</h4>
-                                <p class="mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">Aula</p>
-                                <p class="mt-1 text-sm font-medium text-slate-700">{{ $asignacion['aula'] }}</p>
+                            <article class="rounded-2xl border border-l-4 p-5 shadow-sm {{ $tonoPorAula[$asignacion['aula_id']] }}">
+                                <p class="text-xs font-semibold uppercase tracking-wide opacity-70">Asignatura</p>
+                                <h4 class="mt-1 text-base font-semibold">{{ $asignacion['asignatura'] }}</h4>
+                                <p class="mt-4 text-xs font-semibold uppercase tracking-wide opacity-70">Aula</p>
+                                <p class="mt-1 text-lg font-bold">{{ $asignacion['aula'] }}</p>
                             </article>
                         @endforeach
                     </div>

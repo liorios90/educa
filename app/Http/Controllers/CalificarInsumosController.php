@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Auth\ActiveDocenteContexto;
+use App\Auth\ClaseDelHorario;
 use App\Auth\ContextoDestreza;
 use App\Auth\DocenteContexto;
 use App\Enums\TipoCalificacion;
@@ -31,6 +32,7 @@ class CalificarInsumosController extends Controller
         private AsignacionesDocente $asignaciones,
         private ActiveDocenteContexto $contexto,
         private RegistroDestrezas $registro,
+        private ClaseDelHorario $claseHorario,
     ) {}
 
     public function index(Request $request): View
@@ -40,9 +42,8 @@ class CalificarInsumosController extends Controller
 
     public function editar(Request $request): View
     {
-        /** @var User $user */
-        $user = $request->user();
-        $actual = $this->contexto->get($user);
+        $datos = $this->datosVista($request);
+        $actual = $datos['contexto'];
         $actividadId = $request->integer('actividad');
         $actividad = null;
 
@@ -53,8 +54,6 @@ class CalificarInsumosController extends Controller
                 abort(404);
             }
         }
-
-        $datos = $this->datosVista($request, $actual);
         $notasGuardadas = $actividad === null
             ? []
             : $actividad->calificaciones
@@ -76,7 +75,15 @@ class CalificarInsumosController extends Controller
 
     public function store(SelectDocenteContextoRequest $request): RedirectResponse
     {
-        $this->contexto->set($request->contexto());
+        $contexto = $request->contexto();
+        $this->contexto->set($contexto);
+        $this->claseHorario->guardar(
+            $request->user(),
+            $contexto->aula->id,
+            $contexto->asignatura->id,
+            $contexto->ciclo->id,
+            $contexto->parcialNumero,
+        );
 
         if ($request->destino() === 'editar') {
             return redirect()->route('Docente.calificar.editar');
@@ -197,7 +204,16 @@ class CalificarInsumosController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $actual ??= $this->contexto->get($user);
+        $actual = $this->claseHorario->vigente($user) !== null
+            ? $this->claseHorario->aplicarDocente($user)
+            : ($actual ?? $this->contexto->get($user));
+        $seleccion = $this->claseHorario->seleccion(
+            $user,
+            $actual?->aula->id,
+            $actual?->asignatura->id,
+            $actual?->ciclo->id,
+            $actual?->parcialNumero,
+        );
 
         return [
             'aulas' => $this->asignaciones->aulasSelector($user),
@@ -207,10 +223,10 @@ class CalificarInsumosController extends Controller
             'valoresCualitativos' => $actual === null ? [] : $this->asignaciones->valoresCualitativos($actual),
             'notasGuardadas' => [],
             'seleccion' => [
-                'aula' => old('establecimiento_aula_id', $actual?->aula->id),
-                'asignatura' => old('establecimiento_asignatura_id', $actual?->asignatura->id),
-                'ciclo' => old('establecimiento_periodo_ciclo_id', $actual?->ciclo->id),
-                'parcial' => old('parcial_numero', $actual?->parcialNumero),
+                'aula' => old('establecimiento_aula_id', $seleccion['aula']),
+                'asignatura' => old('establecimiento_asignatura_id', $seleccion['asignatura']),
+                'ciclo' => old('establecimiento_periodo_ciclo_id', $seleccion['ciclo']),
+                'parcial' => old('parcial_numero', $seleccion['parcial']),
             ],
             'backUrl' => NavigationItem::hubBackUrlForRoute((string) $request->route()?->getName()),
             'registroDestrezas' => $this->registroDestrezas($actual),

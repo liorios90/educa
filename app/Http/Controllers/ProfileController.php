@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Http\Requests\UpdateAparienciaRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -35,6 +36,15 @@ class ProfileController extends Controller
         $request->user()->save();
 
         return Redirect::route('profile.edit')->with('status', 'profile-updated');
+    }
+
+    public function updateApariencia(UpdateAparienciaRequest $request): RedirectResponse
+    {
+        $request->user()->update($request->safe()->only('apariencia'));
+
+        cookie()->queue(cookie('apariencia', $request->user()->apariencia->value, 60 * 24 * 365));
+
+        return Redirect::route('profile.edit')->with('status', 'apariencia-actualizada');
     }
 
     /**

@@ -16,6 +16,7 @@
         cicloId: '{{ $seleccion['ciclo'] ?? '' }}',
         parcialId: '{{ $seleccion['parcial'] ?? '' }}',
         modo: '{{ $seleccion['modo'] ?? 'asignatura' }}',
+        materiaAnterior: '',
         conModo: @js((bool) $conModo),
         guardado: {
             aula: '{{ $seleccion['aula'] ?? '' }}',
@@ -85,6 +86,18 @@
 
             this.$refs.contexto.submit();
         },
+        conservarAlCambiarAula() {
+            if (this.conModo && this.aula?.modo) {
+                this.modo = this.aula.modo;
+            }
+
+            const materias = this.aula?.materias ?? [];
+            const misma = materias.find((materia) => String(materia.id) === String(this.asignaturaId));
+            const porNombre = materias.find((materia) => materia.nombre === this.materiaAnterior);
+            const siguiente = misma ?? porNombre;
+            this.asignaturaId = siguiente ? String(siguiente.id) : '';
+            this.aplicarSiCompleto();
+        },
     }"
 >
     <div class="w-fit max-w-full overflow-x-auto rounded-lg bg-slate-200 px-3 py-2">
@@ -118,13 +131,15 @@
                 </fieldset>
             @endif
 
-            <div class="w-44 shrink-0">
+            <div class="w-72 shrink-0">
                 <label for="establecimiento_aula_id" class="block text-xs font-medium text-slate-700">Aulas:</label>
                 <select
                     id="establecimiento_aula_id"
                     name="establecimiento_aula_id"
                     x-model="aulaId"
-                    @change="asignaturaId = ''; cicloId = ''; parcialId = ''; if (conModo && aula?.modo) { modo = aula.modo } aplicarSiCompleto()"
+                    @focus="materiaAnterior = materia?.nombre ?? ''"
+                    @mousedown="materiaAnterior = materia?.nombre ?? ''"
+                    @change="conservarAlCambiarAula()"
                     class="mt-0.5 block w-full rounded-md border-slate-300 bg-slate-100 py-1.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                     required
                 >
@@ -195,6 +210,13 @@
                 </select>
                 <x-input-error class="mt-1" :messages="$errors->get('parcial_numero')" />
             </div>
+            <template x-if="!porAsignatura">
+                <span>
+                    <input type="hidden" name="establecimiento_asignatura_id" :value="asignaturaId">
+                    <input type="hidden" name="establecimiento_periodo_ciclo_id" :value="cicloId">
+                    <input type="hidden" name="parcial_numero" :value="parcialId">
+                </span>
+            </template>
         </form>
     </div>
 

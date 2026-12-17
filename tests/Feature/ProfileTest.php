@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Apariencia;
 use App\Models\User;
 
 test('profile page is displayed', function () {
@@ -65,6 +66,112 @@ test('user can delete their account', function () {
 
     $this->assertGuest();
     $this->assertNull($user->fresh());
+});
+
+test('profile includes the appearance choices', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->get('/profile')
+        ->assertSee('Apariencia general')
+        ->assertSee('Sistema')
+        ->assertSee('Claro')
+        ->assertSee('Oscuro')
+        ->assertSee('data-apariencia="sistema"', false)
+        ->assertSee('aria-pressed="true"', false);
+});
+
+test('the chosen dark appearance is saved and applied to the screen', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->patch('/profile/apariencia', [
+            'apariencia' => 'oscuro',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect('/profile')
+        ->assertCookie('apariencia', 'oscuro');
+
+    expect($user->refresh()->apariencia)->toBe(Apariencia::Oscuro);
+
+    $this->actingAs($user)
+        ->get('/profile')
+        ->assertSee('data-apariencia="oscuro"', false)
+        ->assertSee('class="dark"', false);
+});
+
+test('light appearance keeps the screen out of dark mode', function () {
+    $user = User::factory()->create([
+        'apariencia' => Apariencia::Oscuro,
+    ]);
+
+    $this->actingAs($user)
+        ->patch('/profile/apariencia', [
+            'apariencia' => 'claro',
+        ])
+        ->assertRedirect('/profile');
+
+    expect($user->refresh()->apariencia)->toBe(Apariencia::Claro);
+
+    $this->actingAs($user)
+        ->get('/profile')
+        ->assertSee('data-apariencia="claro"', false)
+        ->assertDontSee('class="dark"', false);
+});
+
+test('the account appearance wins over the browser cookie', function () {
+    $user = User::factory()->create([
+        'apariencia' => Apariencia::Claro,
+    ]);
+
+    $this->actingAs($user)
+        ->withCookie('apariencia', 'oscuro')
+        ->get('/profile')
+        ->assertSee('data-apariencia="claro"', false)
+        ->assertDontSee('class="dark"', false);
+});
+
+test('a guest with a remembered appearance sees that presentation', function () {
+    $this->withCookie('apariencia', 'oscuro')
+        ->get(route('login'))
+        ->assertSee('data-apariencia="oscuro"', false)
+        ->assertSee('class="dark"', false);
+});
+
+test('an unknown appearance is rejected', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->from('/profile')
+        ->patch('/profile/apariencia', [
+            'apariencia' => 'azul',
+        ])
+        ->assertRedirect('/profile')
+        ->assertSessionHasErrors([
+            'apariencia' => 'Elige claro, oscuro o la apariencia del sistema.',
+        ]);
+
+    expect($user->refresh()->apariencia)->toBe(Apariencia::Sistema);
+});
+
+test('appearance is required', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->from('/profile')
+        ->patch('/profile/apariencia', [])
+        ->assertRedirect('/profile')
+        ->assertSessionHasErrors([
+            'apariencia' => 'Elige una apariencia.',
+        ]);
+
+    expect($user->refresh()->apariencia)->toBe(Apariencia::Sistema);
+});
+
+test('guests cannot change the appearance', function () {
+    $this->patch('/profile/apariencia', [
+        'apariencia' => 'oscuro',
+    ])->assertRedirect(route('login'));
 });
 
 test('correct password must be provided to delete account', function () {

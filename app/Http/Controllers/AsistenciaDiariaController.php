@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Auth\ActiveAsistenciaContexto;
+use App\Auth\ClaseDelHorario;
 use App\Auth\ContextoAsistencia;
 use App\Enums\ModoAsistencia;
 use App\Http\Requests\StoreAsistenciaContextoRequest;
@@ -23,13 +24,21 @@ class AsistenciaDiariaController extends Controller
         private AsignacionesDocente $asignaciones,
         private ActiveAsistenciaContexto $asistencia,
         private RegistroAsistenciaDiaria $registro,
+        private ClaseDelHorario $claseHorario,
     ) {}
 
     public function index(Request $request): View
     {
         /** @var User $user */
         $user = $request->user();
-        $actual = $this->asistencia->get($user);
+        $actual = $this->claseHorario->aplicarAsistencia($user);
+        $seleccion = $this->claseHorario->seleccion(
+            $user,
+            $actual?->aula->id,
+            $actual?->asignatura?->id,
+            $actual?->ciclo?->id,
+            $actual?->parcialNumero,
+        );
 
         return view('docente.asistencia', [
             'aulas' => $this->asignaciones->aulasSelector($user),
@@ -38,10 +47,10 @@ class AsistenciaDiariaController extends Controller
                 ? null
                 : $this->registro->presentar($actual, $this->fechaSolicitada($request), $this->alumnosDe($actual)),
             'seleccion' => [
-                'aula' => old('establecimiento_aula_id', $actual?->aula->id),
-                'asignatura' => old('establecimiento_asignatura_id', $actual?->asignatura?->id),
-                'ciclo' => old('establecimiento_periodo_ciclo_id', $actual?->ciclo?->id),
-                'parcial' => old('parcial_numero', $actual?->parcialNumero),
+                'aula' => old('establecimiento_aula_id', $seleccion['aula']),
+                'asignatura' => old('establecimiento_asignatura_id', $seleccion['asignatura']),
+                'ciclo' => old('establecimiento_periodo_ciclo_id', $seleccion['ciclo']),
+                'parcial' => old('parcial_numero', $seleccion['parcial']),
                 'modo' => old('modo', $actual?->modo->value ?? ModoAsistencia::Asignatura->value),
             ],
         ]);
@@ -52,6 +61,13 @@ class AsistenciaDiariaController extends Controller
         $contexto = $request->contexto();
         $this->asignaciones->recordarModoAsistencia($request->user(), $contexto->aula->id, $contexto->modo);
         $this->asistencia->set($contexto);
+        $this->claseHorario->guardar(
+            $request->user(),
+            $contexto->aula->id,
+            $contexto->asignatura?->id,
+            $contexto->ciclo?->id,
+            $contexto->parcialNumero,
+        );
 
         return redirect()->route('Docente.asistencia.index');
     }

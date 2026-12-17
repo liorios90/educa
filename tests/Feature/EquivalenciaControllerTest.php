@@ -5,8 +5,13 @@ use App\Enums\UsoEquivalencia;
 use App\Models\Equivalencia;
 use App\Models\EquivalenciaDetalle;
 use App\Models\Establecimiento;
+use App\Models\EstablecimientoAsignatura;
+use App\Models\EstablecimientoAula;
 use App\Models\EstablecimientoComportamiento;
+use App\Models\EstablecimientoGrado;
+use App\Models\Sys_Asignatura;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 it('redirects guests to the login page', function () {
     $this->get(route('Admin.tablas-equivalencias.index'))
@@ -510,4 +515,87 @@ it('keeps a behavior letter that students already received', function () {
         ]);
 
     $this->assertModelExists($detalle);
+});
+
+it('moves a selected classroom subject to another equivalence table', function () {
+    $establecimiento = Establecimiento::factory()->create();
+    $admin = adminOf($establecimiento);
+    $oferta = ofertaDe($establecimiento);
+    $periodo = periodoActivoDe($oferta);
+    $estructura = catalogoEstructura();
+    $establecimientoGrado = EstablecimientoGrado::factory()->create([
+        'establecimiento_id' => $establecimiento->id,
+        'establecimiento_modalidad_jornada_id' => $oferta->id,
+        'subnivel_id' => $estructura['subnivel']->id,
+        'grado_id' => $estructura['grado']->id,
+    ]);
+    $aula = EstablecimientoAula::factory()->create([
+        'establecimiento_id' => $establecimiento->id,
+        'establecimiento_modalidad_jornada_id' => $oferta->id,
+        'establecimiento_periodo_id' => $periodo->id,
+        'establecimiento_grado_id' => $establecimientoGrado->id,
+        'paralelo' => 'A',
+    ]);
+    $asignatura = EstablecimientoAsignatura::factory()->create([
+        'establecimiento_id' => $establecimiento->id,
+        'establecimiento_modalidad_jornada_id' => $oferta->id,
+        'grado_id' => $estructura['grado']->id,
+        'asignatura_id' => Sys_Asignatura::factory()->create()->id,
+        'tipo_calificacion' => 'cuantitativa',
+    ]);
+    $tablaActual = equivalenciaDe($periodo, ['nombre' => 'Tabla familias']);
+    $tablaDestino = equivalenciaDe($periodo, ['nombre' => 'Tabla ministerio']);
+    $key = $aula->id.':'.$asignatura->id;
+    DB::table('establecimiento_aula_asignatura_equivalencias')->insert([
+        'establecimiento_aula_id' => $aula->id,
+        'establecimiento_asignatura_id' => $asignatura->id,
+        'equivalencia_id' => $tablaActual->id,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $this->actingAs($admin)
+        ->withSession(activeContextSession($oferta, $periodo))
+        ->get(route('Admin.tablas-equivalencias.asignaturas.index', $tablaActual))
+        ->assertOk()
+        ->assertSee('Cambiar a otra tabla')
+        ->assertSee('Tabla ministerio');
+
+    $redirectUrl = route('Admin.tablas-equivalencias.asignaturas.index', [
+        'equivalencia' => $tablaActual,
+        'nivel_id' => $estructura['nivel']->id,
+        'subnivel_id' => $estructura['subnivel']->id,
+        'grado' => $establecimientoGrado->id,
+    ]);
+
+    $this->actingAs($admin)
+        ->withSession(activeContextSession($oferta, $periodo))
+        ->put(route('Admin.tablas-equivalencias.asignaturas.update', $tablaActual), [
+            'establecimiento_grado_id' => $establecimientoGrado->id,
+            'nivel_id' => $estructura['nivel']->id,
+            'subnivel_id' => $estructura['subnivel']->id,
+            'mover' => $key,
+            'destinos' => [$key => $tablaDestino->id],
+        ])
+        ->assertRedirect($redirectUrl)
+        ->assertSessionHas('status', 'equivalencia-asignatura-moved');
+
+    $this->assertDatabaseHas('establecimiento_aula_asignatura_equivalencias', [
+        'establecimiento_aula_id' => $aula->id,
+        'establecimiento_asignatura_id' => $asignatura->id,
+        'equivalencia_id' => $tablaDestino->id,
+    ]);
+    $this->assertDatabaseMissing('establecimiento_aula_asignatura_equivalencias', [
+        'establecimiento_aula_id' => $aula->id,
+        'establecimiento_asignatura_id' => $asignatura->id,
+        'equivalencia_id' => $tablaActual->id,
+    ]);
+
+    $this->actingAs($admin)
+        ->withSession(activeContextSession($oferta, $periodo))
+        ->get($redirectUrl)
+        ->assertOk()
+        ->assertSee('value="'.$estructura['nivel']->id.'" selected', false)
+        ->assertSee('value="'.$estructura['subnivel']->id.'" data-nivel="'.$estructura['nivel']->id.'" selected', false)
+        ->assertDontSee('value="'.$key.'" checked', false);
 });

@@ -187,11 +187,19 @@ class EquivalenciaController extends Controller
                 $key = $aula->id.':'.$asignatura->id;
                 $actual = $actuales->get($key);
 
-                return ['key' => $key, 'asignatura' => $asignatura->asignaturaPropia?->nombre ?? $asignatura->asignatura?->nombre ?? 'Asignatura', 'grado' => $aula->etiqueta(), 'actual' => $actual, 'pertenece' => (int) ($actual?->equivalencia_id ?? 0) === (int) $equivalencia->id];
-            }))->values();
+                return ['key' => $key, 'asignatura' => $asignatura->asignaturaPropia?->nombre ?? $asignatura->asignatura?->nombre ?? 'Asignatura', 'grado' => $aula->establecimientoGrado?->grado?->nombre ?? 'Grado', 'grado_id' => $aula->establecimiento_grado_id, 'subnivel_id' => $aula->establecimientoGrado?->subnivel_id, 'subnivel' => $aula->establecimientoGrado?->subnivel?->nombre ?? '', 'nivel_id' => $aula->establecimientoGrado?->subnivel?->nivel_id, 'nivel' => $aula->establecimientoGrado?->subnivel?->nivel?->nombre ?? '', 'aula' => $aula->paralelo, 'actual' => $actual, 'pertenece' => (int) ($actual?->equivalencia_id ?? 0) === (int) $equivalencia->id];
+            }))->unique(fn (array $fila): string => $fila['grado_id'].':'.substr($fila['key'], 0, strpos($fila['key'], ':')).':'.substr($fila['key'], strpos($fila['key'], ':') + 1))->values();
         }
 
-        return view('admin.tablas-equivalencias.asignaturas', ['equivalencia' => $equivalencia, 'filas' => $filas, 'periodoAbierto' => $periodo?->estaAbierto() ?? false]);
+        $tablasDestino = Equivalencia::query()
+            ->where('establecimiento_periodo_id', $equivalencia->establecimiento_periodo_id)
+            ->where('uso', UsoEquivalencia::Asignatura)
+            ->where('activo', true)
+            ->whereKeyNot($equivalencia->id)
+            ->orderBy('nombre')
+            ->get(['id', 'nombre']);
+
+        return view('admin.tablas-equivalencias.asignaturas', ['equivalencia' => $equivalencia, 'filas' => $filas, 'tablasDestino' => $tablasDestino]);
     }
 
     public function actualizarAsignaturas(Request $request, Equivalencia $equivalencia): RedirectResponse
@@ -206,8 +214,48 @@ class EquivalenciaController extends Controller
         $oferta = $this->activeOferta->get($user);
         $periodo = $this->activePeriodo->get($user);
         abort_if($oferta === null || $periodo === null, 403);
-        abort_if($periodo->estaAbierto(), 403, 'No se puede cambiar la asignación de un periodo aperturado.');
         $aulas = $this->aulas($user->establecimiento_id, $oferta->id, $periodo->id);
+        $establecimientoGradoId = (int) $request->validate(['establecimiento_grado_id' => ['required', 'integer']])['establecimiento_grado_id'];
+        $aulas = $aulas->where('establecimiento_grado_id', $establecimientoGradoId)->values();
+        abort_if($aulas->isEmpty(), 422, 'El grado seleccionado no pertenece al periodo activo.');
+        if ($request->filled('mover')) {
+            $data = $request->validate([
+                'mover' => ['required', 'string', 'regex:/^\d+:\d+$/'],
+                'destinos' => ['required', 'array'],
+                'destinos.*' => ['required', 'integer'],
+                'nivel_id' => ['required', 'integer'],
+                'subnivel_id' => ['required', 'integer'],
+            ]);
+            [$aulaId, $asignaturaId] = array_map('intval', explode(':', $data['mover']));
+            abort_unless($aulas->contains('id', $aulaId), 422, 'El aula seleccionada no pertenece al grado activo.');
+            abort_unless(EstablecimientoAsignatura::query()
+                ->whereKey($asignaturaId)
+                ->where('establecimiento_id', $user->establecimiento_id)
+                ->where('establecimiento_modalidad_jornada_id', $oferta->id)
+                ->where('tipo_calificacion', 'cuantitativa')
+                ->where('grado_id', $aulas->first()->establecimientoGrado?->grado_id)
+                ->exists(), 422, 'La asignatura no corresponde al aula seleccionada.');
+            $destinoId = (int) ($data['destinos'][$data['mover']] ?? 0);
+            $destino = Equivalencia::query()
+                ->whereKey($destinoId)
+                ->where('establecimiento_periodo_id', $equivalencia->establecimiento_periodo_id)
+                ->where('uso', UsoEquivalencia::Asignatura)
+                ->where('activo', true)
+                ->firstOrFail();
+            $actualizado = DB::table('establecimiento_aula_asignatura_equivalencias')
+                ->where('establecimiento_aula_id', $aulaId)
+                ->where('establecimiento_asignatura_id', $asignaturaId)
+                ->where('equivalencia_id', $equivalencia->id)
+                ->update(['equivalencia_id' => $destino->id, 'updated_at' => now()]);
+            abort_unless($actualizado === 1, 422, 'La asignatura ya no pertenece a esta tabla de equivalencias.');
+
+            return redirect()->route('Admin.tablas-equivalencias.asignaturas.index', [
+                'equivalencia' => $equivalencia,
+                'nivel_id' => $data['nivel_id'],
+                'subnivel_id' => $data['subnivel_id'],
+                'grado' => $establecimientoGradoId,
+            ])->with('status', 'equivalencia-asignatura-moved');
+        }
         $asignaturas = EstablecimientoAsignatura::query()->where('establecimiento_id', $user->establecimiento_id)
             ->where('establecimiento_modalidad_jornada_id', $oferta->id)->where('tipo_calificacion', 'cuantitativa')->get()->keyBy('id');
         $permitidas = $aulas->flatMap(fn (EstablecimientoAula $aula) => $asignaturas
@@ -261,7 +309,7 @@ class EquivalenciaController extends Controller
     /** @return Collection<int, EstablecimientoAula> */
     private function aulas(int $establecimientoId, int $ofertaId, int $periodoId): Collection
     {
-        return EstablecimientoAula::query()->with('establecimientoGrado.grado')->where('establecimiento_id', $establecimientoId)
+        return EstablecimientoAula::query()->with(['establecimientoGrado.grado', 'establecimientoGrado.subnivel.nivel'])->where('establecimiento_id', $establecimientoId)
             ->where('establecimiento_modalidad_jornada_id', $ofertaId)->where('establecimiento_periodo_id', $periodoId)
             ->orderBy('establecimiento_grado_id')->orderBy('paralelo')->get();
     }

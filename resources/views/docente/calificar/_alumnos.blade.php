@@ -14,6 +14,7 @@
                     <th scope="col" class="w-12 px-4 py-3 text-left font-semibold text-slate-700">Nº</th>
                     <th scope="col" class="px-4 py-3 text-left font-semibold text-slate-700">Estudiante</th>
                     <th scope="col" class="w-48 px-4 py-3 text-left font-semibold text-slate-700">Calificación</th>
+                    <th scope="col" class="px-4 py-3 text-left font-semibold text-slate-700">Observación</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -21,6 +22,7 @@
                     @php
                         $nombre = trim(($alumno->persona->apellidos ?? '').' '.($alumno->persona->nombres ?? ''));
                         $notaActual = old('notas.'.$alumno->id, $notasGuardadas[(int) $alumno->id] ?? '');
+                        $observacionActual = old('observaciones.'.$alumno->id, ($observacionesGuardadas ?? [])[(int) $alumno->id] ?? '');
                     @endphp
                     <tr>
                         <td class="px-4 py-2 text-slate-500">{{ $indice + 1 }}</td>
@@ -59,6 +61,22 @@
                                 />
                             @endif
                             <x-input-error class="mt-1" :messages="$errors->get('notas.'.$alumno->id)" />
+                        </td>
+                        <td class="px-4 py-2">
+                            @if ($soloConsulta ?? false)
+                                <p class="whitespace-pre-wrap text-sm text-slate-800">{{ $observacionActual !== '' ? $observacionActual : '—' }}</p>
+                            @else
+                                <label class="sr-only" for="observacion-{{ $alumno->id }}">Observación de {{ $nombre }}</label>
+                                <textarea
+                                    id="observacion-{{ $alumno->id }}"
+                                    name="observaciones[{{ $alumno->id }}]"
+                                    rows="2"
+                                    maxlength="500"
+                                    placeholder="Por qué tiene esta nota"
+                                    class="block w-full min-w-64 rounded-md border-gray-300 py-1.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                >{{ $observacionActual }}</textarea>
+                            @endif
+                            <x-input-error class="mt-1" :messages="$errors->get('observaciones.'.$alumno->id)" />
                         </td>
                     </tr>
                 @endforeach

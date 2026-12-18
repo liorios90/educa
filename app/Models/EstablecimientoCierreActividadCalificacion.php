@@ -22,6 +22,7 @@ class EstablecimientoCierreActividadCalificacion extends Model
         'establecimiento_cierre_actividad_id',
         'alumno_id',
         'nota',
+        'observacion',
     ];
 
     protected static function newFactory(): EstablecimientoCierreActividadCalificacionFactory

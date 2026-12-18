@@ -54,6 +54,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/asistencia', [AsistenciaDiariaController::class, 'index'])->name('asistencia.index');
             Route::post('/asistencia', [AsistenciaDiariaController::class, 'store'])->name('asistencia.store');
             Route::post('/asistencia/registro', [AsistenciaDiariaController::class, 'registrar'])->name('asistencia.registrar');
+            Route::get('/asistencia/{asistencia}/documento', [AsistenciaDiariaController::class, 'documento'])->name('asistencia.documento');
+            Route::delete('/asistencia/{asistencia}/documento', [AsistenciaDiariaController::class, 'eliminarDocumento'])->name('asistencia.documento.destroy');
             Route::get('/destrezas', [DestrezasController::class, 'index'])->name('destrezas.index');
             Route::post('/destrezas', [DestrezasController::class, 'store'])->name('destrezas.store');
             Route::post('/destrezas/registro', [DestrezasController::class, 'registrar'])->name('destrezas.registrar');

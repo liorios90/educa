@@ -11,6 +11,7 @@ use App\Models\EstablecimientoAulaDocente;
 use App\Models\TipoInsumoDetalle;
 use App\Services\AsignacionesDocente;
 use App\Services\DecimalesEstablecimiento;
+use App\Support\ObservacionesCalificacion;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -27,6 +28,11 @@ class StoreInsumoActividadRequest extends FormRequest
      * @var array<int, string>
      */
     private array $notas = [];
+
+    /**
+     * @var array<int, string>
+     */
+    private array $observaciones = [];
 
     public function authorize(): bool
     {
@@ -49,6 +55,8 @@ class StoreInsumoActividadRequest extends FormRequest
             'tipo_insumo_detalle_id' => ['required', 'integer'],
             'notas' => ['nullable', 'array'],
             'notas.*' => ['nullable', 'string', 'max:50'],
+            'observaciones' => ['nullable', 'array'],
+            'observaciones.*' => ['nullable', 'string', 'max:500'],
         ];
     }
 
@@ -65,6 +73,9 @@ class StoreInsumoActividadRequest extends FormRequest
             'parcial_numero.min' => 'Selecciona un parcial.',
             'nombre.required' => 'Escribe el nombre de la actividad.',
             'tipo_insumo_detalle_id.required' => 'Selecciona un tipo de insumo.',
+            'observaciones.array' => 'Las observaciones no son válidas.',
+            'observaciones.*.max' => 'La observación no puede pasar de 500 caracteres.',
+            'observaciones.*.string' => 'La observación no es válida.',
         ];
     }
 
@@ -180,6 +191,14 @@ class StoreInsumoActividadRequest extends FormRequest
         return $this->notas;
     }
 
+    /**
+     * @return array<int, string>
+     */
+    public function observaciones(): array
+    {
+        return $this->observaciones;
+    }
+
     private function asignaciones(): AsignacionesDocente
     {
         return $this->container->make(AsignacionesDocente::class);
@@ -263,5 +282,12 @@ class StoreInsumoActividadRequest extends FormRequest
         }
 
         $this->notas = $normalizadas;
+        $enviadas = $this->input('observaciones', []);
+        $this->observaciones = ObservacionesCalificacion::normalizar(
+            $validator,
+            is_array($enviadas) ? $enviadas : [],
+            $permitidos,
+            $normalizadas,
+        );
     }
 }

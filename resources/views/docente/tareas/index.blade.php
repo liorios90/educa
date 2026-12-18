@@ -5,11 +5,21 @@
                 <h2 class="text-xl font-semibold leading-tight text-slate-800">Tareas</h2>
                 <p class="mt-1 text-sm text-slate-500">Elige aula, materia, ciclo y parcial para ver las tareas enviadas.</p>
             </div>
-            @if ($contexto)
-                <a href="{{ route('Docente.tareas.create') }}" class="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500">
-                    Nueva tarea
-                </a>
-            @endif
+            <div class="flex flex-wrap items-center gap-3">
+                @if ($backUrl)
+                    <a
+                        href="{{ $backUrl }}"
+                        class="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-widest text-gray-700 shadow-sm hover:bg-gray-50"
+                    >
+                        Volver
+                    </a>
+                @endif
+                @if ($contexto)
+                    <a href="{{ route('Docente.tareas.create') }}" class="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500">
+                        Nueva tarea
+                    </a>
+                @endif
+            </div>
         </div>
     </x-slot>
 

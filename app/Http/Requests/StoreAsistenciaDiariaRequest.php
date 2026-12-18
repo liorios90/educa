@@ -5,7 +5,6 @@ namespace App\Http\Requests;
 use App\Auth\ContextoAsistencia;
 use App\Enums\EstadoAsistencia;
 use App\Enums\ModoAsistencia;
-use App\Enums\MotivoJustificacionAsistencia;
 use App\Enums\Role;
 use App\Services\AsignacionesDocente;
 use App\Services\RegistroAsistenciaDiaria;
@@ -13,6 +12,7 @@ use Carbon\Carbon;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\RequiredIf;
 
@@ -42,7 +42,7 @@ class StoreAsistenciaDiariaRequest extends FormRequest
             'asistencias' => ['required', 'array'],
             'asistencias.*' => ['array'],
             'asistencias.*.estado' => ['required', Rule::enum(EstadoAsistencia::class)],
-            'asistencias.*.justificacion' => ['nullable', Rule::enum(MotivoJustificacionAsistencia::class)],
+            'asistencias.*.documento' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp,doc,docx', 'max:10240'],
         ];
     }
 
@@ -63,7 +63,9 @@ class StoreAsistenciaDiariaRequest extends FormRequest
             'fecha.date_format' => 'Indica una fecha válida.',
             'asistencias.required' => 'Registra la asistencia de cada estudiante.',
             'asistencias.*.estado.required' => 'Indica si el estudiante asistió, faltó o llegó atrasado.',
-            'asistencias.*.justificacion.enum' => 'Selecciona un documento de justificación válido.',
+            'asistencias.*.documento.file' => 'El documento no es válido.',
+            'asistencias.*.documento.mimes' => 'El documento no tiene un formato permitido. Usa PDF, Word o imagen.',
+            'asistencias.*.documento.max' => 'El documento puede pesar hasta 10 MB.',
         ];
     }
 
@@ -124,18 +126,18 @@ class StoreAsistenciaDiariaRequest extends FormRequest
     }
 
     /**
-     * @return array<int, array{estado: string, justificacion: ?string}>
+     * @return array<int, array{estado: string, documento: ?UploadedFile}>
      */
     public function filas(): array
     {
         $filas = [];
 
         foreach ($this->validated('asistencias') as $alumnoId => $fila) {
-            $justificacion = $fila['justificacion'] ?? null;
+            $documento = $fila['documento'] ?? null;
 
             $filas[(int) $alumnoId] = [
                 'estado' => (string) $fila['estado'],
-                'justificacion' => is_string($justificacion) && $justificacion !== '' ? $justificacion : null,
+                'documento' => $documento instanceof UploadedFile ? $documento : null,
             ];
         }
 
@@ -169,12 +171,12 @@ class StoreAsistenciaDiariaRequest extends FormRequest
 
             $enviados[] = (int) $alumnoId;
             $estado = is_array($fila) ? ($fila['estado'] ?? null) : null;
-            $justificacion = is_array($fila) ? ($fila['justificacion'] ?? null) : null;
+            $documento = $this->file('asistencias.'.$alumnoId.'.documento');
 
-            if ($estado === EstadoAsistencia::Justificada->value && ($justificacion === null || $justificacion === '')) {
+            if ($documento instanceof UploadedFile && $estado !== EstadoAsistencia::Justificada->value) {
                 $validator->errors()->add(
-                    'asistencias.'.$alumnoId.'.justificacion',
-                    'Indica el documento que justifica la falta.',
+                    'asistencias.'.$alumnoId.'.documento',
+                    'Sube el documento solo cuando la falta está justificada.',
                 );
             }
         }

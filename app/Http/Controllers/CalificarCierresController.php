@@ -46,10 +46,11 @@ class CalificarCierresController extends Controller
         $contexto = $request->contexto();
         $this->contexto->set($contexto);
         $notas = $request->notas();
+        $observaciones = $request->observaciones();
         $alumnoIds = $request->alumnoIds();
 
-        return Grabado::intentar(function () use ($request, $contexto, $cierre, $notas, $alumnoIds): RedirectResponse {
-            DB::transaction(function () use ($request, $contexto, $cierre, $notas, $alumnoIds): void {
+        return Grabado::intentar(function () use ($request, $contexto, $cierre, $notas, $observaciones, $alumnoIds): RedirectResponse {
+            DB::transaction(function () use ($request, $contexto, $cierre, $notas, $observaciones, $alumnoIds): void {
                 $llaves = [
                     'establecimiento_aula_id' => $contexto->aula->id,
                     'establecimiento_asignatura_id' => $contexto->asignatura->id,
@@ -84,6 +85,7 @@ class CalificarCierresController extends Controller
                         ],
                         [
                             'nota' => $nota,
+                            'observacion' => $observaciones[$alumnoId] ?? null,
                         ],
                     );
                 }
@@ -105,6 +107,7 @@ class CalificarCierresController extends Controller
      *     tipoCalificacion: TipoCalificacion|null,
      *     valoresCualitativos: list<array{valor: string, etiqueta: string}>,
      *     notasGuardadas: array<int, string>,
+     *     observacionesGuardadas: array<int, string>,
      *     cicloTieneCierre: bool,
      *     seleccion: array{aula: mixed, asignatura: mixed, ciclo: mixed, parcial: mixed}
      * }
@@ -122,6 +125,13 @@ class CalificarCierresController extends Controller
                     (int) $calificacion->alumno_id => (string) $calificacion->nota,
                 ])
                 ->all();
+        $observacionesGuardadas = $actividad === null
+            ? []
+            : $actividad->calificaciones
+                ->mapWithKeys(fn (EstablecimientoCierreActividadCalificacion $calificacion): array => [
+                    (int) $calificacion->alumno_id => (string) ($calificacion->observacion ?? ''),
+                ])
+                ->all();
         $alumnos = $actual === null ? collect() : $this->asignaciones->alumnos($actual);
 
         return [
@@ -135,6 +145,7 @@ class CalificarCierresController extends Controller
             'tipoCalificacion' => $actual === null ? null : $this->asignaciones->tipoCalificacion($actual),
             'valoresCualitativos' => $actual === null ? [] : $this->asignaciones->valoresCualitativos($actual),
             'notasGuardadas' => $notasGuardadas,
+            'observacionesGuardadas' => $observacionesGuardadas,
             'cicloTieneCierre' => $actual !== null && $this->asignaciones->cicloTieneCierre($actual, $tipo),
             'seleccion' => [
                 'aula' => old('establecimiento_aula_id', $actual?->aula->id),

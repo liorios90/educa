@@ -61,12 +61,20 @@ class CalificarInsumosController extends Controller
                     (int) $calificacion->alumno_id => (string) $calificacion->nota,
                 ])
                 ->all();
+        $observacionesGuardadas = $actividad === null
+            ? []
+            : $actividad->calificaciones
+                ->mapWithKeys(fn (EstablecimientoInsumoActividadCalificacion $calificacion): array => [
+                    (int) $calificacion->alumno_id => (string) ($calificacion->observacion ?? ''),
+                ])
+                ->all();
 
         return view('docente.calificar-editar', [
             ...$datos,
             'insumosIngresados' => $actual === null ? [] : $this->asignaciones->actividadesAgrupadas($actual),
             'actividadEditando' => $actividad,
             'notasGuardadas' => $notasGuardadas,
+            'observacionesGuardadas' => $observacionesGuardadas,
             'alumnos' => $actividad === null
                 ? $datos['alumnos']
                 : $this->alumnosParaEditar($datos['alumnos'], $notasGuardadas),
@@ -136,6 +144,7 @@ class CalificarInsumosController extends Controller
                         'establecimiento_insumo_actividad_id' => $actividad->id,
                         'alumno_id' => $alumnoId,
                         'nota' => $nota,
+                        'observacion' => $request->observaciones()[$alumnoId] ?? null,
                     ]);
                 }
             });
@@ -152,10 +161,11 @@ class CalificarInsumosController extends Controller
         $this->contexto->set($contexto);
         $actividad = $request->actividad();
         $notas = $request->notas();
+        $observaciones = $request->observaciones();
         $alumnoIds = $request->alumnoIds();
 
-        return Grabado::intentar(function () use ($actividad, $notas, $alumnoIds, $request): RedirectResponse {
-            DB::transaction(function () use ($actividad, $notas, $alumnoIds, $request): void {
+        return Grabado::intentar(function () use ($actividad, $notas, $observaciones, $alumnoIds, $request): RedirectResponse {
+            DB::transaction(function () use ($actividad, $notas, $observaciones, $alumnoIds, $request): void {
                 $actividad->update([
                     'nombre' => $request->nombre(),
                 ]);
@@ -176,6 +186,7 @@ class CalificarInsumosController extends Controller
                         ],
                         [
                             'nota' => $nota,
+                            'observacion' => $observaciones[$alumnoId] ?? null,
                         ],
                     );
                 }

@@ -21,6 +21,7 @@ class EstablecimientoInsumoActividadCalificacion extends Model
         'establecimiento_insumo_actividad_id',
         'alumno_id',
         'nota',
+        'observacion',
     ];
 
     protected static function newFactory(): EstablecimientoInsumoActividadCalificacionFactory

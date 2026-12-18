@@ -343,6 +343,40 @@ describe('storeActividad', function () {
         ]);
     });
 
+    it('saves an observation beside the exam grade', function () {
+        $escenario = escenarioCalificarCierres();
+        $alumno = alumnoDelEstablecimiento($escenario['establecimiento'], 'Vargas');
+        matricularAlumnoCierre($escenario['aula'], $alumno);
+        $observacion = 'La nota de 6 es debido a la mala presentación de la tarea e impuntualidad.';
+
+        $this->actingAs($escenario['docente'])
+            ->post(route('Docente.examenes.actividades.store'), [
+                'establecimiento_aula_id' => $escenario['aula']->id,
+                'establecimiento_asignatura_id' => $escenario['malla']->id,
+                'establecimiento_periodo_ciclo_id' => $escenario['ciclo']->id,
+                'nombre' => 'Examen primer quimestre',
+                'notas' => [
+                    $alumno->id => '6',
+                ],
+                'observaciones' => [
+                    $alumno->id => $observacion,
+                ],
+            ])
+            ->assertRedirect(route('Docente.examenes.index'))
+            ->assertSessionHas('status', 'calificaciones-grabadas');
+
+        $this->assertDatabaseHas('establecimiento_cierre_actividad_calificaciones', [
+            'alumno_id' => $alumno->id,
+            'nota' => '6.00',
+            'observacion' => $observacion,
+        ]);
+
+        $this->actingAs($escenario['docente'])
+            ->get(route('Docente.examenes.index'))
+            ->assertSee('Observación')
+            ->assertSee($observacion);
+    });
+
     it('does not leave a partial exam when saving grades fails', function () {
         $escenario = escenarioCalificarCierres();
         $alumno = alumnoDelEstablecimiento($escenario['establecimiento'], 'Vargas');

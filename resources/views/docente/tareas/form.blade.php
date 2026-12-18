@@ -8,10 +8,17 @@
 
 <x-app-layout>
     <x-slot name="header">
-        <div>
-            <a href="{{ route('Docente.tareas.index') }}" class="text-sm font-medium text-indigo-700 hover:text-indigo-900">← Tareas</a>
-            <h2 class="mt-1 text-xl font-semibold leading-tight text-slate-800">{{ $tarea?->nombre ?? 'Nueva tarea' }}</h2>
-            <p class="mt-1 text-sm text-slate-500">{{ $contexto->etiqueta() }}</p>
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <h2 class="text-xl font-semibold leading-tight text-slate-800">{{ $tarea?->nombre ?? 'Nueva tarea' }}</h2>
+                <p class="mt-1 text-sm text-slate-500">{{ $contexto->etiqueta() }}</p>
+            </div>
+            <a
+                href="{{ route('Docente.tareas.index') }}"
+                class="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-widest text-gray-700 shadow-sm hover:bg-gray-50"
+            >
+                Volver
+            </a>
         </div>
     </x-slot>
 

@@ -23,6 +23,8 @@ use App\Models\Persona;
 use App\Models\Sys_Asignatura;
 use App\Models\User;
 use Database\Seeders\NavigationSeeder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * @return array{
@@ -199,7 +201,10 @@ describe('index', function () {
             ->assertSee('Parciales:')
             ->assertSee('Andrade Luis')
             ->assertSee('Falta injustificada')
-            ->assertSee('Certificado médico')
+            ->assertSee('Subir documento')
+            ->assertDontSee('Certificado médico')
+            ->assertDontSee('Calamidad doméstica')
+            ->assertDontSee('Selecciona el documento')
             ->assertDontSee('Año lectivo')
             ->assertDontSee('Supera el 10%');
     });
@@ -316,7 +321,7 @@ describe('registrar', function () {
             ->and(EstablecimientoAsistencia::query()->first()?->estado)->toBe(EstadoAsistencia::Presente);
     });
 
-    it('rejects a justified absence without its supporting document', function () {
+    it('stores a justified absence without a reason', function () {
         $this->travelTo('2026-10-26 15:00:00');
         $escenario = escenarioAsistencia();
         lectivo($escenario, '2026-09-01', '2027-02-28');
@@ -326,11 +331,12 @@ describe('registrar', function () {
             ->post(route('Docente.asistencia.registrar'), jornadaAsistencia($escenario, [
                 $alumno->id => ['estado' => 'justificada'],
             ]))
-            ->assertSessionHasErrors([
-                'asistencias.'.$alumno->id.'.justificacion' => 'Indica el documento que justifica la falta.',
-            ]);
+            ->assertRedirect(route('Docente.asistencia.index', ['fecha' => '2026-10-26']));
 
-        $this->assertDatabaseCount('establecimiento_asistencias', 0);
+        $guardada = EstablecimientoAsistencia::query()->first();
+
+        expect($guardada?->estado)->toBe(EstadoAsistencia::Justificada)
+            ->and($guardada?->justificacion)->toBeNull();
     });
 
     it('rejects a student who is not on the class roster', function () {
@@ -449,34 +455,29 @@ describe('registrar', function () {
             ->assertDontSee('Año lectivo');
     });
 
-    it('stores an excused absence or a late mark without an annual tally', function (string $estado, ?string $justificacion) {
+    it('stores an excused absence or a late mark without an annual tally', function (string $estado) {
         $this->travelTo('2026-10-26 15:00:00');
         $escenario = escenarioAsistencia();
         lectivo($escenario, '2026-10-26', '2026-10-26');
         horaClase($escenario, 1, '07:00:00', '07:45:00');
         $alumno = alumnoDeAula($escenario, 'Luis', 'Andrade');
         abrirAsistencia($escenario);
-        $fila = ['estado' => $estado];
-
-        if ($justificacion !== null) {
-            $fila['justificacion'] = $justificacion;
-        }
 
         $this->post(route('Docente.asistencia.registrar'), jornadaAsistencia($escenario, [
-            $alumno->id => $fila,
+            $alumno->id => ['estado' => $estado],
         ]))->assertRedirect();
 
         $guardada = EstablecimientoAsistencia::query()->first();
 
         expect($guardada?->estado)->toBe(EstadoAsistencia::from($estado))
-            ->and($guardada?->justificacion?->value)->toBe($justificacion);
+            ->and($guardada?->justificacion)->toBeNull();
 
         $this->get(route('Docente.asistencia.index', ['fecha' => '2026-10-26']))
             ->assertDontSee('Año lectivo')
             ->assertDontSee('Supera el 10%');
     })->with([
-        'falta justificada' => ['justificada', 'certificado_medico'],
-        'atraso' => ['atraso', null],
+        'falta justificada' => ['justificada'],
+        'atraso' => ['atraso'],
     ]);
 
     it('lists the class without an annual tally when past sessions exist', function () {
@@ -640,5 +641,280 @@ describe('registrar', function () {
             ]);
 
         $this->assertDatabaseCount('establecimiento_asistencias', 0);
+    });
+
+    it('saves the supporting file and shows it beside the justified absence', function () {
+        Storage::fake('local');
+        $this->travelTo('2026-10-26 15:00:00');
+        $escenario = escenarioAsistencia();
+        lectivo($escenario, '2026-10-26', '2026-10-26');
+        $alumno = alumnoDeAula($escenario, 'Luis', 'Andrade');
+        abrirAsistencia($escenario);
+        $archivo = UploadedFile::fake()->create('certificado.pdf', 20, 'application/pdf');
+        $contenido = file_get_contents($archivo->getRealPath());
+
+        $this->post(route('Docente.asistencia.registrar'), jornadaAsistencia($escenario, [
+            $alumno->id => [
+                'estado' => 'justificada',
+                'justificacion' => 'certificado_medico',
+                'documento' => $archivo,
+            ],
+        ]))->assertRedirect();
+
+        $guardada = EstablecimientoAsistencia::query()->first();
+
+        expect($guardada?->documento_nombre)->toBe('certificado.pdf')
+            ->and($guardada?->documento_path)->not->toBeNull();
+        Storage::disk('local')->assertExists((string) $guardada?->documento_path);
+
+        $this->get(route('Docente.asistencia.index', ['fecha' => '2026-10-26']))
+            ->assertSee('Ver certificado.pdf')
+            ->assertSee('Eliminar')
+            ->assertSee('¿Eliminar este documento?', false);
+
+        $respuesta = $this->get(route('Docente.asistencia.documento', $guardada));
+
+        $respuesta->assertOk();
+        expect($respuesta->headers->get('content-disposition'))->toContain('inline')
+            ->and($respuesta->headers->get('content-disposition'))->toContain('certificado.pdf')
+            ->and($respuesta->streamedContent())->toBe($contenido);
+    });
+
+    it('rejects a supporting file that is not a pdf, word document or image', function () {
+        Storage::fake('local');
+        $this->travelTo('2026-10-26 15:00:00');
+        $escenario = escenarioAsistencia();
+        lectivo($escenario, '2026-10-26', '2026-10-26');
+        $alumno = alumnoDeAula($escenario, 'Luis', 'Andrade');
+
+        $this->actingAs($escenario['docente'])
+            ->post(route('Docente.asistencia.registrar'), jornadaAsistencia($escenario, [
+                $alumno->id => [
+                    'estado' => 'justificada',
+                    'justificacion' => 'certificado_medico',
+                    'documento' => UploadedFile::fake()->create('notas.txt', 10, 'text/plain'),
+                ],
+            ]))
+            ->assertSessionHasErrors([
+                'asistencias.'.$alumno->id.'.documento' => 'El documento no tiene un formato permitido. Usa PDF, Word o imagen.',
+            ]);
+
+        $this->assertDatabaseCount('establecimiento_asistencias', 0);
+        expect(Storage::disk('local')->allFiles())->toBe([]);
+    });
+
+    it('rejects a supporting file heavier than 10 MB', function () {
+        Storage::fake('local');
+        $this->travelTo('2026-10-26 15:00:00');
+        $escenario = escenarioAsistencia();
+        lectivo($escenario, '2026-10-26', '2026-10-26');
+        $alumno = alumnoDeAula($escenario, 'Luis', 'Andrade');
+
+        $this->actingAs($escenario['docente'])
+            ->post(route('Docente.asistencia.registrar'), jornadaAsistencia($escenario, [
+                $alumno->id => [
+                    'estado' => 'justificada',
+                    'justificacion' => 'certificado_medico',
+                    'documento' => UploadedFile::fake()->create('certificado.pdf', 10241, 'application/pdf'),
+                ],
+            ]))
+            ->assertSessionHasErrors([
+                'asistencias.'.$alumno->id.'.documento' => 'El documento puede pesar hasta 10 MB.',
+            ]);
+
+        $this->assertDatabaseCount('establecimiento_asistencias', 0);
+    });
+
+    it('rejects a supporting file when the absence is not justified', function () {
+        Storage::fake('local');
+        $this->travelTo('2026-10-26 15:00:00');
+        $escenario = escenarioAsistencia();
+        lectivo($escenario, '2026-10-26', '2026-10-26');
+        $alumno = alumnoDeAula($escenario, 'Luis', 'Andrade');
+
+        $this->actingAs($escenario['docente'])
+            ->post(route('Docente.asistencia.registrar'), jornadaAsistencia($escenario, [
+                $alumno->id => [
+                    'estado' => 'presente',
+                    'documento' => UploadedFile::fake()->create('certificado.pdf', 20, 'application/pdf'),
+                ],
+            ]))
+            ->assertSessionHasErrors([
+                'asistencias.'.$alumno->id.'.documento' => 'Sube el documento solo cuando la falta está justificada.',
+            ]);
+
+        $this->assertDatabaseCount('establecimiento_asistencias', 0);
+        expect(Storage::disk('local')->allFiles())->toBe([]);
+    });
+
+    it('replaces the supporting file and removes the previous one', function () {
+        Storage::fake('local');
+        $this->travelTo('2026-10-26 15:00:00');
+        $escenario = escenarioAsistencia();
+        lectivo($escenario, '2026-10-26', '2026-10-26');
+        $alumno = alumnoDeAula($escenario, 'Luis', 'Andrade');
+        abrirAsistencia($escenario);
+
+        $this->post(route('Docente.asistencia.registrar'), jornadaAsistencia($escenario, [
+            $alumno->id => [
+                'estado' => 'justificada',
+                'justificacion' => 'certificado_medico',
+                'documento' => UploadedFile::fake()->create('primero.pdf', 20, 'application/pdf'),
+            ],
+        ]))->assertRedirect();
+
+        $anterior = (string) EstablecimientoAsistencia::query()->first()?->documento_path;
+
+        $this->post(route('Docente.asistencia.registrar'), jornadaAsistencia($escenario, [
+            $alumno->id => [
+                'estado' => 'justificada',
+                'justificacion' => 'certificado_medico',
+                'documento' => UploadedFile::fake()->create('corregido.pdf', 20, 'application/pdf'),
+            ],
+        ]))->assertRedirect();
+
+        $guardada = EstablecimientoAsistencia::query()->first();
+
+        expect(EstablecimientoAsistencia::query()->count())->toBe(1)
+            ->and($guardada?->documento_nombre)->toBe('corregido.pdf');
+        Storage::disk('local')->assertMissing($anterior);
+        Storage::disk('local')->assertExists((string) $guardada?->documento_path);
+    });
+
+    it('removes the supporting file when the absence is no longer justified', function () {
+        Storage::fake('local');
+        $this->travelTo('2026-10-26 15:00:00');
+        $escenario = escenarioAsistencia();
+        lectivo($escenario, '2026-10-26', '2026-10-26');
+        $alumno = alumnoDeAula($escenario, 'Luis', 'Andrade');
+        abrirAsistencia($escenario);
+
+        $this->post(route('Docente.asistencia.registrar'), jornadaAsistencia($escenario, [
+            $alumno->id => [
+                'estado' => 'justificada',
+                'justificacion' => 'certificado_medico',
+                'documento' => UploadedFile::fake()->create('certificado.pdf', 20, 'application/pdf'),
+            ],
+        ]))->assertRedirect();
+
+        $ruta = (string) EstablecimientoAsistencia::query()->first()?->documento_path;
+
+        $this->post(route('Docente.asistencia.registrar'), jornadaAsistencia($escenario, [
+            $alumno->id => ['estado' => 'presente'],
+        ]))->assertRedirect();
+
+        $guardada = EstablecimientoAsistencia::query()->first();
+
+        expect($guardada?->estado)->toBe(EstadoAsistencia::Presente)
+            ->and($guardada?->documento_path)->toBeNull()
+            ->and($guardada?->documento_nombre)->toBeNull();
+        Storage::disk('local')->assertMissing($ruta);
+    });
+
+    it('escapes a dangerous supporting file name', function () {
+        Storage::fake('local');
+        $this->travelTo('2026-10-26 15:00:00');
+        $escenario = escenarioAsistencia();
+        lectivo($escenario, '2026-10-26', '2026-10-26');
+        $alumno = alumnoDeAula($escenario, 'Luis', 'Andrade');
+        abrirAsistencia($escenario);
+
+        $this->post(route('Docente.asistencia.registrar'), jornadaAsistencia($escenario, [
+            $alumno->id => [
+                'estado' => 'justificada',
+                'justificacion' => 'certificado_medico',
+                'documento' => UploadedFile::fake()->create('guia<script>.pdf', 12, 'application/pdf'),
+            ],
+        ]))->assertRedirect();
+
+        $this->get(route('Docente.asistencia.index', ['fecha' => '2026-10-26']))
+            ->assertSee('guia&lt;script&gt;.pdf', false)
+            ->assertDontSee('Ver guia<script>.pdf', false);
+    });
+});
+
+describe('documento', function () {
+    it('redirects guests away from the supporting file', function () {
+        $this->get(route('Docente.asistencia.documento', 1))
+            ->assertRedirect(route('login'));
+    });
+
+    it('forbids an administrator from opening the supporting file', function () {
+        $admin = adminOf(Establecimiento::factory()->create());
+        $asistencia = EstablecimientoAsistencia::factory()->create([
+            'documento_path' => 'asistencias/secreto.pdf',
+            'documento_nombre' => 'secreto.pdf',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('Docente.asistencia.documento', $asistencia))
+            ->assertForbidden();
+    });
+
+    it('deletes the supporting file and leaves the absence', function () {
+        Storage::fake('local');
+        $this->travelTo('2026-10-26 15:00:00');
+        $escenario = escenarioAsistencia();
+        lectivo($escenario, '2026-10-26', '2026-10-26');
+        $alumno = alumnoDeAula($escenario, 'Luis', 'Andrade');
+        abrirAsistencia($escenario);
+
+        $this->post(route('Docente.asistencia.registrar'), jornadaAsistencia($escenario, [
+            $alumno->id => [
+                'estado' => 'justificada',
+                'justificacion' => 'certificado_medico',
+                'documento' => UploadedFile::fake()->create('certificado.pdf', 20, 'application/pdf'),
+            ],
+        ]))->assertRedirect();
+
+        $guardada = EstablecimientoAsistencia::query()->firstOrFail();
+        $ruta = (string) $guardada->documento_path;
+
+        $this->delete(route('Docente.asistencia.documento.destroy', $guardada))
+            ->assertRedirect(route('Docente.asistencia.index', ['fecha' => '2026-10-26']));
+
+        $guardada->refresh();
+
+        expect($guardada->estado)->toBe(EstadoAsistencia::Justificada)
+            ->and($guardada->documento_path)->toBeNull()
+            ->and($guardada->documento_nombre)->toBeNull();
+        Storage::disk('local')->assertMissing($ruta);
+
+        $this->get(route('Docente.asistencia.index', ['fecha' => '2026-10-26']))
+            ->assertSee('Documento eliminado.')
+            ->assertDontSee('Ver certificado.pdf');
+    });
+
+    it('returns 404 when another teacher opens or deletes the supporting file', function () {
+        Storage::fake('local');
+        $this->travelTo('2026-10-26 15:00:00');
+        $escenario = escenarioAsistencia();
+        $ajeno = escenarioAsistencia(['grado' => '9no Básica']);
+        lectivo($escenario, '2026-10-26', '2026-10-26');
+        $alumno = alumnoDeAula($escenario, 'Luis', 'Andrade');
+
+        $this->actingAs($escenario['docente'])
+            ->post(route('Docente.asistencia.registrar'), jornadaAsistencia($escenario, [
+                $alumno->id => [
+                    'estado' => 'justificada',
+                    'justificacion' => 'certificado_medico',
+                    'documento' => UploadedFile::fake()->create('certificado.pdf', 20, 'application/pdf'),
+                ],
+            ]))
+            ->assertRedirect();
+
+        $guardada = EstablecimientoAsistencia::query()->firstOrFail();
+        $ruta = (string) $guardada->documento_path;
+
+        $this->actingAs($ajeno['docente'])
+            ->get(route('Docente.asistencia.documento', $guardada))
+            ->assertNotFound();
+
+        $this->actingAs($ajeno['docente'])
+            ->delete(route('Docente.asistencia.documento.destroy', $guardada))
+            ->assertNotFound();
+
+        expect($guardada->fresh()?->documento_path)->toBe($ruta);
+        Storage::disk('local')->assertExists($ruta);
     });
 });

@@ -12,6 +12,10 @@
                 <p class="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">Asistencia de la jornada guardada.</p>
             @endif
 
+            @if (session('status') === 'documento-eliminado')
+                <p class="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">Documento eliminado.</p>
+            @endif
+
             @if ($aulas === [])
                 <p class="rounded-2xl border border-slate-200 bg-white px-6 py-8 text-center text-slate-500">
                     No tienes aulas asignadas en un periodo activo.
@@ -66,7 +70,7 @@
                                     No hay alumnos matriculados en este aula o asignatura.
                                 </p>
                             @else
-                                <form method="POST" action="{{ route('Docente.asistencia.registrar') }}" class="flex flex-col gap-4">
+                                <form method="POST" action="{{ route('Docente.asistencia.registrar') }}" enctype="multipart/form-data" class="flex flex-col gap-4">
                                     @csrf
                                     <input type="hidden" name="modo" value="{{ $contexto->modo->value }}">
                                     <input type="hidden" name="establecimiento_aula_id" value="{{ $contexto->aula->id }}">
@@ -91,7 +95,6 @@
                                                 @foreach ($registro['alumnos'] as $indice => $alumno)
                                                     @php
                                                         $estadoActual = old('asistencias.'.$alumno['id'].'.estado', $alumno['estado']);
-                                                        $justificacionActual = old('asistencias.'.$alumno['id'].'.justificacion', $alumno['justificacion']);
                                                     @endphp
                                                     <tr x-data="{ estado: @js($estadoActual) }">
                                                         <td class="px-4 py-2 text-slate-500">{{ $indice + 1 }}</td>
@@ -112,18 +115,34 @@
                                                         </td>
                                                         <td class="px-4 py-2">
                                                             <div x-show="estado === 'justificada'" x-cloak>
-                                                                <label class="sr-only" for="justificacion-{{ $alumno['id'] }}">Justificación de {{ $alumno['nombre'] }}</label>
-                                                                <select
-                                                                    id="justificacion-{{ $alumno['id'] }}"
-                                                                    name="asistencias[{{ $alumno['id'] }}][justificacion]"
-                                                                    class="block w-full min-w-52 rounded-md border-gray-300 py-1.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                                <label class="block text-xs font-medium text-slate-600" for="documento-{{ $alumno['id'] }}">
+                                                                    {{ $alumno['documento'] ? 'Reemplazar documento' : 'Subir documento' }}
+                                                                </label>
+                                                                <input
+                                                                    id="documento-{{ $alumno['id'] }}"
+                                                                    name="asistencias[{{ $alumno['id'] }}][documento]"
+                                                                    type="file"
+                                                                    accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp"
+                                                                    class="mt-1 block w-full min-w-52 text-sm text-slate-700"
                                                                 >
-                                                                    <option value="">Selecciona el documento</option>
-                                                                    @foreach (\App\Enums\MotivoJustificacionAsistencia::cases() as $motivo)
-                                                                        <option value="{{ $motivo->value }}" @selected((string) $justificacionActual === $motivo->value)>{{ $motivo->label() }}</option>
-                                                                    @endforeach
-                                                                </select>
-                                                                <x-input-error class="mt-1" :messages="$errors->get('asistencias.'.$alumno['id'].'.justificacion')" />
+                                                                <p class="mt-1 text-xs text-slate-500">PDF, Word o imagen, hasta 10 MB.</p>
+                                                                <x-input-error class="mt-1" :messages="$errors->get('asistencias.'.$alumno['id'].'.documento')" />
+                                                                @if ($alumno['documento'])
+                                                                    <div class="mt-2 flex flex-wrap items-center gap-3">
+                                                                        <a
+                                                                            href="{{ route('Docente.asistencia.documento', $alumno['documento']['id']) }}"
+                                                                            target="_blank"
+                                                                            rel="noopener"
+                                                                            class="font-medium text-indigo-700 hover:text-indigo-900"
+                                                                        >Ver {{ $alumno['documento']['nombre'] }}</a>
+                                                                        <button
+                                                                            type="submit"
+                                                                            form="eliminar-documento-{{ $alumno['documento']['id'] }}"
+                                                                            class="font-medium text-red-600 hover:text-red-800"
+                                                                            onclick="return confirm('¿Eliminar este documento?')"
+                                                                        >Eliminar</button>
+                                                                    </div>
+                                                                @endif
                                                             </div>
                                                         </td>
                                                     </tr>
@@ -135,6 +154,14 @@
                                         <x-primary-button :disabled="! $registro['puede_registrar']">Guardar asistencia</x-primary-button>
                                     </div>
                                 </form>
+                                @foreach ($registro['alumnos'] as $alumno)
+                                    @if ($alumno['documento'])
+                                        <form id="eliminar-documento-{{ $alumno['documento']['id'] }}" method="POST" action="{{ route('Docente.asistencia.documento.destroy', $alumno['documento']['id']) }}" class="hidden">
+                                            @csrf
+                                            @method('DELETE')
+                                        </form>
+                                    @endif
+                                @endforeach
                             @endif
                         @endif
                     </div>

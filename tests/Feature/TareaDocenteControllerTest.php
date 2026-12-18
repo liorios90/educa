@@ -248,6 +248,17 @@ describe('index', function () {
             ->assertSee('Aún no has enviado tareas en este contexto.');
     });
 
+    it('links back to the insumos menu', function () {
+        $this->seed(NavigationSeeder::class);
+        $escenario = escenarioTareasDocente();
+        $menu = route('navigation.hub', NavigationItem::query()->where('label', 'Insumos')->where('is_group', true)->firstOrFail());
+
+        $this->actingAs($escenario['docente'])
+            ->get(route('Docente.tareas.index'))
+            ->assertSee('Volver')
+            ->assertSee($menu, false);
+    });
+
     it('lists only homework of the selected classroom cycle and partial', function () {
         $escenario = escenarioTareasDocente();
         registrarTareaDocente($escenario, [$escenario['alumno']->id], ['nombre' => 'Tarea del parcial 1']);
@@ -321,6 +332,8 @@ describe('edit', function () {
         $this->actingAs($escenario['docente'])
             ->get(route('Docente.tareas.edit', $tarea))
             ->assertSee('Ensayo de la semana')
+            ->assertSee('Volver')
+            ->assertSee(route('Docente.tareas.index'), false)
             ->assertDontSee('Editar tarea');
     });
 
@@ -511,6 +524,8 @@ describe('show', function () {
         $this->actingAs($escenario['docente'])
             ->get(route('Docente.tareas.show', $tarea))
             ->assertSee('Ensayo de la semana')
+            ->assertSee('Volver')
+            ->assertSee(route('Docente.tareas.index'), false)
             ->assertDontSee('Entregas de los alumnos')
             ->assertDontSee('Adjunto el ensayo.')
             ->assertDontSee('Calificar')
@@ -597,6 +612,8 @@ describe('entregas', function () {
         $this->actingAs($escenario['docente'])
             ->get(route('Docente.tareas.entregas', $tarea))
             ->assertSee('Entregas de los alumnos')
+            ->assertSee('Volver')
+            ->assertSee(route('Docente.tareas.index'), false)
             ->assertSee('Herrera Ana')
             ->assertSee('Adjunto el ensayo.')
             ->assertSee('ensayo.pdf')

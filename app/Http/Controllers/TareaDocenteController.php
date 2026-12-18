@@ -13,6 +13,7 @@ use App\Http\Requests\UpdateTareaRequest;
 use App\Models\EstablecimientoInsumoActividadCalificacion;
 use App\Models\EstablecimientoTarea;
 use App\Models\EstablecimientoTareaEntregaArchivo;
+use App\Models\NavigationItem;
 use App\Models\User;
 use App\Services\AsignacionesDocente;
 use App\Services\TareasDocente;
@@ -55,6 +56,7 @@ class TareaDocenteController extends Controller
                 'ciclo' => old('establecimiento_periodo_ciclo_id', $seleccion['ciclo']),
                 'parcial' => old('parcial_numero', $seleccion['parcial']),
             ],
+            'backUrl' => NavigationItem::hubBackUrlForRoute('Docente.tareas.index'),
         ]);
     }
 

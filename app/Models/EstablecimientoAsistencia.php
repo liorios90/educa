@@ -32,6 +32,8 @@ class EstablecimientoAsistencia extends Model
         'alcance',
         'estado',
         'justificacion',
+        'documento_path',
+        'documento_nombre',
     ];
 
     protected static function booted(): void
@@ -105,5 +107,12 @@ class EstablecimientoAsistencia extends Model
     public function ciclo(): BelongsTo
     {
         return $this->belongsTo(EstablecimientoPeriodoCiclo::class, 'establecimiento_periodo_ciclo_id');
+    }
+
+    public function documentoSeMuestra(): bool
+    {
+        $extension = strtolower(pathinfo((string) $this->documento_nombre, PATHINFO_EXTENSION));
+
+        return in_array($extension, ['pdf', 'jpg', 'jpeg', 'png', 'webp'], true);
     }
 }

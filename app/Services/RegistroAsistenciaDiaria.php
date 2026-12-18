@@ -4,15 +4,17 @@ namespace App\Services;
 
 use App\Auth\ContextoAsistencia;
 use App\Enums\EstadoAsistencia;
-use App\Enums\MotivoJustificacionAsistencia;
 use App\Models\Alumno;
 use App\Models\EstablecimientoAsistencia;
 use App\Models\HorarioClase;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Carbon\CarbonPeriod;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 /**
  * Registro de asistencia de la hora de clase.
@@ -81,6 +83,7 @@ class RegistroAsistenciaDiaria
      *         nombre: string,
      *         estado: string,
      *         justificacion: ?string,
+     *         documento: ?array{id: int, nombre: string},
      *         registrada: bool,
      *         parcial: array{presentes: int, faltas: int, justificadas: int, atrasos: int},
      *         anual: array{faltas: int, horas: int, porcentaje: ?float, excede: bool}
@@ -130,6 +133,12 @@ class RegistroAsistenciaDiaria
                 'nombre' => trim(($alumno->persona->apellidos ?? '').' '.($alumno->persona->nombres ?? '')),
                 'estado' => $delDia?->estado->value ?? EstadoAsistencia::Presente->value,
                 'justificacion' => $delDia?->justificacion?->value,
+                'documento' => $delDia instanceof EstablecimientoAsistencia && is_string($delDia->documento_path) && $delDia->documento_path !== ''
+                    ? [
+                        'id' => (int) $delDia->id,
+                        'nombre' => $delDia->documento_nombre ?: 'Documento',
+                    ]
+                    : null,
                 'registrada' => $delDia instanceof EstablecimientoAsistencia,
                 'parcial' => $this->resumenEstados($delParcial),
                 'anual' => $anual,
@@ -149,51 +158,104 @@ class RegistroAsistenciaDiaria
     }
 
     /**
-     * @param  array<int, array{estado: string, justificacion: ?string}>  $filas
+     * @param  array<int, array{estado: string, documento?: ?UploadedFile}>  $filas
      */
     public function guardar(ContextoAsistencia $contexto, CarbonInterface $fecha, array $filas): void
     {
-        DB::transaction(function () use ($contexto, $fecha, $filas): void {
-            $esJornada = $contexto->modo->esJornada();
+        $guardados = [];
+        $retirar = [];
 
-            foreach ($filas as $alumnoId => $fila) {
-                $estado = EstadoAsistencia::from($fila['estado']);
-                $datos = [
-                    'establecimiento_id' => $contexto->aula->establecimiento_id,
-                    'establecimiento_aula_id' => $contexto->aula->id,
-                    'establecimiento_asignatura_id' => $esJornada ? null : $contexto->asignatura?->id,
-                    'establecimiento_periodo_ciclo_id' => $esJornada ? null : $contexto->ciclo?->id,
-                    'parcial_numero' => $esJornada ? null : $contexto->parcialNumero,
-                    'alcance' => $contexto->modo,
-                    'estado' => $estado,
-                    'justificacion' => $estado->exigeJustificacion() && $fila['justificacion'] !== null
-                        ? MotivoJustificacionAsistencia::from($fila['justificacion'])
-                        : null,
-                ];
-                $existente = EstablecimientoAsistencia::query()
-                    ->where('alumno_id', $alumnoId)
-                    ->where('establecimiento_aula_id', $contexto->aula->id)
-                    ->whereDate('fecha', $fecha->toDateString())
-                    ->when(
-                        $esJornada,
-                        fn ($query) => $query->whereNull('establecimiento_asignatura_id'),
-                        fn ($query) => $query->where('establecimiento_asignatura_id', $contexto->asignatura?->id),
-                    )
-                    ->first();
+        try {
+            DB::transaction(function () use ($contexto, $fecha, $filas, &$guardados, &$retirar): void {
+                $esJornada = $contexto->modo->esJornada();
 
-                if ($existente instanceof EstablecimientoAsistencia) {
-                    $existente->update($datos);
+                foreach ($filas as $alumnoId => $fila) {
+                    $estado = EstadoAsistencia::from($fila['estado']);
+                    $datos = [
+                        'establecimiento_id' => $contexto->aula->establecimiento_id,
+                        'establecimiento_aula_id' => $contexto->aula->id,
+                        'establecimiento_asignatura_id' => $esJornada ? null : $contexto->asignatura?->id,
+                        'establecimiento_periodo_ciclo_id' => $esJornada ? null : $contexto->ciclo?->id,
+                        'parcial_numero' => $esJornada ? null : $contexto->parcialNumero,
+                        'alcance' => $contexto->modo,
+                        'estado' => $estado,
+                    ];
+                    $existente = EstablecimientoAsistencia::query()
+                        ->where('alumno_id', $alumnoId)
+                        ->where('establecimiento_aula_id', $contexto->aula->id)
+                        ->whereDate('fecha', $fecha->toDateString())
+                        ->when(
+                            $esJornada,
+                            fn ($query) => $query->whereNull('establecimiento_asignatura_id'),
+                            fn ($query) => $query->where('establecimiento_asignatura_id', $contexto->asignatura?->id),
+                        )
+                        ->first();
+                    $rutaAnterior = $existente?->documento_path;
+                    $archivo = $fila['documento'] ?? null;
 
-                    continue;
+                    if (! $estado->exigeJustificacion()) {
+                        $datos['justificacion'] = null;
+                        $datos['documento_path'] = null;
+                        $datos['documento_nombre'] = null;
+                    } elseif ($archivo instanceof UploadedFile) {
+                        $ruta = $archivo->store('asistencias/'.$contexto->aula->establecimiento_id, 'local');
+                        $guardados[] = $ruta;
+                        $datos['documento_path'] = $ruta;
+                        $datos['documento_nombre'] = $this->nombreDocumento($archivo);
+                    }
+
+                    if ($existente instanceof EstablecimientoAsistencia) {
+                        $existente->update($datos);
+                    } else {
+                        EstablecimientoAsistencia::query()->create([
+                            ...$datos,
+                            'alumno_id' => $alumnoId,
+                            'fecha' => $fecha->toDateString(),
+                        ]);
+                    }
+
+                    $rutaNueva = array_key_exists('documento_path', $datos) ? $datos['documento_path'] : $rutaAnterior;
+
+                    if (is_string($rutaAnterior) && $rutaAnterior !== '' && $rutaAnterior !== $rutaNueva) {
+                        $retirar[] = $rutaAnterior;
+                    }
                 }
+            });
+        } catch (Throwable $e) {
+            Storage::disk('local')->delete($guardados);
 
-                EstablecimientoAsistencia::query()->create([
-                    ...$datos,
-                    'alumno_id' => $alumnoId,
-                    'fecha' => $fecha->toDateString(),
-                ]);
-            }
-        });
+            throw $e;
+        }
+
+        Storage::disk('local')->delete($retirar);
+    }
+
+    public function eliminarDocumento(EstablecimientoAsistencia $asistencia): void
+    {
+        $ruta = $asistencia->documento_path;
+
+        $asistencia->update([
+            'documento_path' => null,
+            'documento_nombre' => null,
+        ]);
+
+        if (is_string($ruta) && $ruta !== '') {
+            Storage::disk('local')->delete($ruta);
+        }
+    }
+
+    private function nombreDocumento(UploadedFile $archivo): string
+    {
+        $nombre = basename(str_replace('\\', '/', $archivo->getClientOriginalName()));
+        $nombre = str_replace(["\0", "\r", "\n"], '', $nombre);
+        $nombre = trim($nombre);
+
+        if ($nombre === '' || $nombre === '.' || $nombre === '..') {
+            $extension = $archivo->extension();
+            $nombre = $extension !== '' ? 'documento.'.$extension : 'documento';
+        }
+
+        return mb_substr($nombre, 0, 180);
     }
 
     /**

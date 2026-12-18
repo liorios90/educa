@@ -515,7 +515,9 @@ describe('store', function () {
             ->get(route('Docente.calificar.index'))
             ->assertSee('Cárdenas Ana')
             ->assertSee('Calificación')
+            ->assertSee('Observación')
             ->assertSee('name="notas['.$alumno->id.']"', false)
+            ->assertSee('name="observaciones['.$alumno->id.']"', false)
             ->assertSee('type="number"', false)
             ->assertSee('Grabar calificaciones');
     });
@@ -958,6 +960,110 @@ describe('storeActividad', function () {
             'alumno_id' => $alumno->id,
             'nota' => '8.50',
         ]);
+    });
+
+    it('saves the observation beside the grade and shows it when editing', function () {
+        $escenario = escenarioCalificarInsumos();
+        $insumo = asignarTipoInsumoCalificar($escenario, 'cuantitativa', [
+            ['nombre' => 'Arte', 'porcentaje' => '50.00'],
+        ]);
+        $alumno = alumnoDelEstablecimiento($escenario['establecimiento'], 'Gavilánez');
+        matricularAlumnoCalificar($escenario['aula'], $alumno);
+        $observacion = 'La nota de 6 es debido a la mala presentación de la tarea e impuntualidad.';
+
+        $this->actingAs($escenario['docente'])
+            ->post(route('Docente.calificar.actividades.store'), [
+                'establecimiento_aula_id' => $escenario['aula']->id,
+                'establecimiento_asignatura_id' => $escenario['malla']->id,
+                'establecimiento_periodo_ciclo_id' => $escenario['ciclo']->id,
+                'parcial_numero' => 1,
+                'nombre' => 'Ensayo de arte',
+                'tipo_insumo_detalle_id' => $insumo['detalles'][0]->id,
+                'notas' => [
+                    $alumno->id => '6',
+                ],
+                'observaciones' => [
+                    $alumno->id => $observacion,
+                ],
+            ])
+            ->assertRedirect(route('Docente.calificar.index'))
+            ->assertSessionHas('status', 'calificaciones-grabadas');
+
+        $this->assertDatabaseHas('establecimiento_insumo_actividad_calificaciones', [
+            'alumno_id' => $alumno->id,
+            'nota' => '6.00',
+            'observacion' => $observacion,
+        ]);
+
+        $actividad = EstablecimientoInsumoActividad::query()->first();
+
+        $this->actingAs($escenario['docente'])
+            ->get(route('Docente.calificar.editar', ['actividad' => $actividad->id]))
+            ->assertSee($observacion);
+    });
+
+    it('rejects an observation when the student has no grade', function () {
+        $escenario = escenarioCalificarInsumos();
+        $insumo = asignarTipoInsumoCalificar($escenario, 'cuantitativa', [
+            ['nombre' => 'Arte', 'porcentaje' => '50.00'],
+        ]);
+        $alumno = alumnoDelEstablecimiento($escenario['establecimiento'], 'Gavilánez');
+        matricularAlumnoCalificar($escenario['aula'], $alumno);
+
+        $this->actingAs($escenario['docente'])
+            ->from(route('Docente.calificar.index'))
+            ->post(route('Docente.calificar.actividades.store'), [
+                'establecimiento_aula_id' => $escenario['aula']->id,
+                'establecimiento_asignatura_id' => $escenario['malla']->id,
+                'establecimiento_periodo_ciclo_id' => $escenario['ciclo']->id,
+                'parcial_numero' => 1,
+                'nombre' => 'Ensayo de arte',
+                'tipo_insumo_detalle_id' => $insumo['detalles'][0]->id,
+                'notas' => [
+                    $alumno->id => '',
+                ],
+                'observaciones' => [
+                    $alumno->id => 'La nota de 6 es debido a la mala presentación de la tarea e impuntualidad.',
+                ],
+            ])
+            ->assertRedirect(route('Docente.calificar.index'))
+            ->assertSessionHasErrors([
+                'observaciones.'.$alumno->id => 'Escribe la calificación antes de la observación.',
+            ]);
+
+        $this->assertDatabaseCount('establecimiento_insumo_actividad_calificaciones', 0);
+    });
+
+    it('rejects an observation longer than 500 characters', function () {
+        $escenario = escenarioCalificarInsumos();
+        $insumo = asignarTipoInsumoCalificar($escenario, 'cuantitativa', [
+            ['nombre' => 'Arte', 'porcentaje' => '50.00'],
+        ]);
+        $alumno = alumnoDelEstablecimiento($escenario['establecimiento'], 'Gavilánez');
+        matricularAlumnoCalificar($escenario['aula'], $alumno);
+
+        $this->actingAs($escenario['docente'])
+            ->from(route('Docente.calificar.index'))
+            ->post(route('Docente.calificar.actividades.store'), [
+                'establecimiento_aula_id' => $escenario['aula']->id,
+                'establecimiento_asignatura_id' => $escenario['malla']->id,
+                'establecimiento_periodo_ciclo_id' => $escenario['ciclo']->id,
+                'parcial_numero' => 1,
+                'nombre' => 'Ensayo de arte',
+                'tipo_insumo_detalle_id' => $insumo['detalles'][0]->id,
+                'notas' => [
+                    $alumno->id => '6',
+                ],
+                'observaciones' => [
+                    $alumno->id => str_repeat('a', 501),
+                ],
+            ])
+            ->assertRedirect(route('Docente.calificar.index'))
+            ->assertSessionHasErrors([
+                'observaciones.'.$alumno->id => 'La observación no puede pasar de 500 caracteres.',
+            ]);
+
+        $this->assertDatabaseCount('establecimiento_insumo_actividad_calificaciones', 0);
     });
 
     it('stores a quantitative grade using the school decimal mode', function (ModoDecimal $modo, string $esperado) {

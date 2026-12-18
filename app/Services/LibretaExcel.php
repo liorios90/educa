@@ -18,6 +18,22 @@ class LibretaExcel
         $nombre = ($nombre !== '' ? $nombre : 'libreta').'.xlsx';
         $ruta = $this->escribir($this->hojas($informe));
 
+        return $this->respuesta($ruta, $nombre);
+    }
+
+    /**
+     * @param  list<array{nombre: string, filas: list<list<string>>}>  $hojas
+     */
+    public function descargarHojas(string $nombre, array $hojas): BinaryFileResponse
+    {
+        $archivo = Str::slug($nombre);
+        $archivo = ($archivo !== '' ? $archivo : 'reporte').'.xlsx';
+
+        return $this->respuesta($this->escribir($hojas), $archivo);
+    }
+
+    private function respuesta(string $ruta, string $nombre): BinaryFileResponse
+    {
         return response()
             ->download($ruta, $nombre, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

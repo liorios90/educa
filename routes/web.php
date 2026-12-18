@@ -9,6 +9,7 @@ use App\Http\Controllers\DestrezasController;
 use App\Http\Controllers\DiagnosticoEstudianteController;
 use App\Http\Controllers\EnrollmentSubmissionController;
 use App\Http\Controllers\HorarioDocenteController;
+use App\Http\Controllers\JuntaCursoController;
 use App\Http\Controllers\LibretaFamiliarController;
 use App\Http\Controllers\MejoraCalificacionController;
 use App\Http\Controllers\NavigationHubController;
@@ -81,6 +82,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/diagnostico/grafico', [DiagnosticoEstudianteController::class, 'grafico'])->name('diagnostico.grafico');
             Route::post('/diagnostico/estudiantes', [DiagnosticoEstudianteController::class, 'store'])->name('diagnostico.store');
             Route::post('/diagnostico/grupo', [DiagnosticoEstudianteController::class, 'grupo'])->name('diagnostico.grupo');
+            Route::get('/juntas', [JuntaCursoController::class, 'index'])->name('juntas.index');
             Route::get('/tareas', [TareaDocenteController::class, 'index'])->name('tareas.index');
             Route::post('/tareas/contexto', [TareaDocenteController::class, 'storeContexto'])->name('tareas.contexto');
             Route::get('/tareas/crear', [TareaDocenteController::class, 'create'])->name('tareas.create');

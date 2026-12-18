@@ -3,11 +3,13 @@
 use App\Enums\EstadoAsistencia;
 use App\Enums\MotivoJustificacionAsistencia;
 use App\Enums\Role;
+use App\Enums\TipoCierreEvaluacion;
 use App\Enums\UsoEquivalencia;
 use App\Models\Equivalencia;
 use App\Models\EquivalenciaDetalle;
 use App\Models\Establecimiento;
 use App\Models\EstablecimientoAsistencia;
+use App\Models\EstablecimientoCierreActividad;
 use App\Models\EstablecimientoComportamiento;
 use App\Models\Sys_CriterioComportamiento;
 use App\Models\User;
@@ -85,6 +87,73 @@ it('lets a parent see the grades of a single linked child', function () {
         ->assertSee('7.00')
         ->assertDontSee('Selecciona el hijo cuyas notas quieres ver')
         ->assertDontSee('Cambiar de hijo');
+});
+
+it('shows the teacher observation in the parent insumos detail', function () {
+    $escenario = escenarioLibreta();
+    $alumno = alumnoDelEstablecimiento($escenario['establecimiento'], 'Cedeño');
+    matricularAlumnoLibreta($escenario['aula'], $alumno);
+    ['detalle' => $detalle] = asignarTipoInsumoLibreta($escenario);
+    $actividad = actividadLibreta($escenario, $detalle, $alumno, 'Tarea 1', '8.00');
+    $actividad->calificaciones()->where('alumno_id', $alumno->id)->update([
+        'observacion' => 'La nota de 8 es debido a la presentación del trabajo.',
+    ]);
+    $padre = cuentaPadreDe($escenario['establecimiento'], $alumno);
+
+    $this->actingAs($padre)
+        ->get(route('notas.index'))
+        ->assertOk()
+        ->assertSee('La nota de 8 es debido a la presentación del trabajo.')
+        ->assertSee('Observación');
+});
+
+it('lets a parent open exams and projects with the grade and observation', function () {
+    $escenario = escenarioLibreta([
+        'porcentaje_insumos' => '70.00',
+        'porcentaje_examen' => '20.00',
+        'porcentaje_proyecto' => '10.00',
+    ]);
+    $alumno = alumnoDelEstablecimiento($escenario['establecimiento'], 'Mora');
+    matricularAlumnoLibreta($escenario['aula'], $alumno);
+    ['detalle' => $detalle] = asignarTipoInsumoLibreta($escenario);
+    actividadLibreta($escenario, $detalle, $alumno, 'Tarea 1', '8.00');
+    $examen = EstablecimientoCierreActividad::factory()->create([
+        'establecimiento_aula_id' => $escenario['aula']->id,
+        'establecimiento_asignatura_id' => $escenario['malla']->id,
+        'establecimiento_periodo_ciclo_id' => $escenario['ciclo']->id,
+        'tipo' => TipoCierreEvaluacion::Examen,
+        'empleado_id' => $escenario['empleado']->id,
+        'nombre' => 'Examen primer quimestre',
+    ]);
+    $examen->calificaciones()->create([
+        'alumno_id' => $alumno->id,
+        'nota' => '6.00',
+        'observacion' => 'La nota de 6 es debido a la mala presentación de la tarea e impuntualidad.',
+    ]);
+    $proyecto = EstablecimientoCierreActividad::factory()->create([
+        'establecimiento_aula_id' => $escenario['aula']->id,
+        'establecimiento_asignatura_id' => $escenario['malla']->id,
+        'establecimiento_periodo_ciclo_id' => $escenario['ciclo']->id,
+        'tipo' => TipoCierreEvaluacion::Proyecto,
+        'empleado_id' => $escenario['empleado']->id,
+        'nombre' => 'Proyecto del quimestre',
+    ]);
+    $proyecto->calificaciones()->create([
+        'alumno_id' => $alumno->id,
+        'nota' => '9.00',
+        'observacion' => 'El proyecto cumple el objetivo pedido.',
+    ]);
+    $padre = cuentaPadreDe($escenario['establecimiento'], $alumno);
+
+    $this->actingAs($padre)
+        ->get(route('notas.index'))
+        ->assertOk()
+        ->assertSee('>6.00</a>', false)
+        ->assertSee('>9.00</a>', false)
+        ->assertSee('Examen primer quimestre')
+        ->assertSee('Proyecto del quimestre')
+        ->assertSee('La nota de 6 es debido a la mala presentación de la tarea e impuntualidad.')
+        ->assertSee('El proyecto cumple el objetivo pedido.');
 });
 
 it('does not include a blank insumo in the parent gradebook average', function () {

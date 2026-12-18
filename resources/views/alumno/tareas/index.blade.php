@@ -51,10 +51,15 @@
                                 @foreach ($dia['tareas'] as $tarea)
                                     <button
                                         type="button"
-                                        class="block w-full truncate rounded-md px-1.5 py-1 text-left text-xs font-medium text-white {{ $tarea->entregada ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-indigo-600 hover:bg-indigo-500' }}"
+                                        class="block w-full rounded-md px-1.5 py-1 text-left text-xs font-medium text-white {{ $tarea->entregada ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-indigo-600 hover:bg-indigo-500' }}"
                                         x-on:click="$dispatch('open-modal', 'tarea-alumno-{{ $tarea->id }}')"
                                     >
-                                        {{ $tarea->nombre }}
+                                        <span class="block truncate">{{ $tarea->nombre }}</span>
+                                        @if ($tarea->descripcionCorta() !== '')
+                                            <span class="mt-0.5 block font-normal leading-4 text-white/90">{{ $tarea->descripcionCorta() }}</span>
+                                        @endif
+                                        <span class="mt-0.5 block font-normal leading-4 text-white/90">Inicio {{ $tarea->fecha_inicio->format('d/m/Y') }}</span>
+                                        <span class="block font-normal leading-4 text-white/90">Fin {{ $tarea->fecha_fin->format('d/m/Y') }}</span>
                                     </button>
                                 @endforeach
                             </div>

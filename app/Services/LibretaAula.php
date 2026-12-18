@@ -253,21 +253,44 @@ class LibretaAula
                     if ($detalle !== []) {
                         $anclas[$clave] = [
                             'id' => 'insumos-'.$asignatura->id.'-'.$ciclo->id.'-'.$alumno->id,
+                            'encabezado' => 'Insumos',
                             'titulo' => $nombreAlumno.' · '.$asignatura->nombre().' · '.$ciclo->nombre,
                             'grupos' => $detalle,
+                            'actividades' => [],
                         ];
                     }
                 }
 
                 $examen = $this->cierreDe($cierres, TipoCierreEvaluacion::Examen, (int) $alumno->id, (int) $ciclo->id);
                 $proyecto = $this->cierreDe($cierres, TipoCierreEvaluacion::Proyecto, (int) $alumno->id, (int) $ciclo->id);
+                $tituloCiclo = $nombreAlumno.' · '.$asignatura->nombre().' · '.$ciclo->nombre;
 
                 if ($pesos['examen'] > 0.009) {
-                    $celdas['examen-'.$ciclo->id] = $this->textoNota($examen);
+                    $clave = 'examen-'.$ciclo->id;
+                    $celdas[$clave] = $this->textoNota($examen);
+                    $anclas[$clave] = $this->anclaCierre(
+                        'examen-'.$asignatura->id.'-'.$ciclo->id.'-'.$alumno->id,
+                        'Examen',
+                        $tituloCiclo,
+                        $cierres,
+                        TipoCierreEvaluacion::Examen,
+                        (int) $alumno->id,
+                        (int) $ciclo->id,
+                    );
                 }
 
                 if ($pesos['proyecto'] > 0.009) {
-                    $celdas['proyecto-'.$ciclo->id] = $this->textoNota($proyecto);
+                    $clave = 'proyecto-'.$ciclo->id;
+                    $celdas[$clave] = $this->textoNota($proyecto);
+                    $anclas[$clave] = $this->anclaCierre(
+                        'proyecto-'.$asignatura->id.'-'.$ciclo->id.'-'.$alumno->id,
+                        'Proyecto',
+                        $tituloCiclo,
+                        $cierres,
+                        TipoCierreEvaluacion::Proyecto,
+                        (int) $alumno->id,
+                        (int) $ciclo->id,
+                    );
                 }
 
                 $promedioCiclo = $cuantitativa
@@ -283,12 +306,30 @@ class LibretaAula
             $examenFinal = $this->cierreDe($cierres, TipoCierreEvaluacion::ExamenFinal, (int) $alumno->id);
             $proyectoFinal = $this->cierreDe($cierres, TipoCierreEvaluacion::ProyectoFinal, (int) $alumno->id);
 
+            $tituloPeriodo = $nombreAlumno.' · '.$asignatura->nombre();
+
             if ($pesosFinales['examen_final'] > 0.009) {
                 $celdas['examen-final'] = $this->textoNota($examenFinal);
+                $anclas['examen-final'] = $this->anclaCierre(
+                    'examen-final-'.$asignatura->id.'-'.$alumno->id,
+                    'Examen final',
+                    $tituloPeriodo,
+                    $cierres,
+                    TipoCierreEvaluacion::ExamenFinal,
+                    (int) $alumno->id,
+                );
             }
 
             if ($pesosFinales['proyecto_final'] > 0.009) {
                 $celdas['proyecto-final'] = $this->textoNota($proyectoFinal);
+                $anclas['proyecto-final'] = $this->anclaCierre(
+                    'proyecto-final-'.$asignatura->id.'-'.$alumno->id,
+                    'Proyecto final',
+                    $tituloPeriodo,
+                    $cierres,
+                    TipoCierreEvaluacion::ProyectoFinal,
+                    (int) $alumno->id,
+                );
             }
 
             $celdas['promedio'] = $cuantitativa
@@ -410,7 +451,7 @@ class LibretaAula
 
     /**
      * @param  Collection<int, EstablecimientoInsumoActividad>  $actividades
-     * @return list<array{nombre: string, porcentaje: string, promedio: string, actividades: list<array{id: int, nombre: string, parcial: string, nota: string}>}>
+     * @return list<array{nombre: string, porcentaje: string, promedio: string, actividades: list<array{id: int, nombre: string, parcial: string, nota: string, observacion: string}>}>
      */
     private function detalleInsumos(Collection $actividades, int $alumnoId): array
     {
@@ -435,6 +476,7 @@ class LibretaAula
                             'nombre' => $actividad->nombre,
                             'parcial' => $actividad->parcial_numero > 0 ? $this->etiquetaParcial((int) $actividad->parcial_numero) : '',
                             'nota' => $this->notaDe($actividad->calificaciones, $alumnoId),
+                            'observacion' => $this->observacionDe($actividad->calificaciones, $alumnoId),
                         ])
                         ->values()
                         ->all(),
@@ -568,6 +610,62 @@ class LibretaAula
         $texto = trim((string) ($notaFinal ?? $calificacion->nota));
 
         return $texto === '' ? '—' : $texto;
+    }
+
+    /**
+     * @param  Collection<int, EstablecimientoCierreActividad>  $cierres
+     * @return array{id: string, encabezado: string, titulo: string, grupos: array{}, actividades: list<array{id: int, nombre: string, nota: string, observacion: string}>}
+     */
+    private function anclaCierre(
+        string $id,
+        string $encabezado,
+        string $titulo,
+        Collection $cierres,
+        TipoCierreEvaluacion $tipo,
+        int $alumnoId,
+        ?int $cicloId = null,
+    ): array {
+        $actividades = $cierres
+            ->filter(function (EstablecimientoCierreActividad $cierre) use ($tipo, $cicloId): bool {
+                if ($cierre->tipo !== $tipo) {
+                    return false;
+                }
+
+                if ($tipo->esFinal() || $cicloId === null) {
+                    return true;
+                }
+
+                return (int) $cierre->establecimiento_periodo_ciclo_id === $cicloId;
+            })
+            ->map(fn (EstablecimientoCierreActividad $cierre): array => [
+                'id' => (int) $cierre->id,
+                'nombre' => $cierre->nombre,
+                'nota' => $this->notaDe($cierre->calificaciones, $alumnoId),
+                'observacion' => $this->observacionDe($cierre->calificaciones, $alumnoId),
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'id' => $id,
+            'encabezado' => $encabezado,
+            'titulo' => $titulo,
+            'grupos' => [],
+            'actividades' => $actividades,
+        ];
+    }
+
+    /**
+     * @param  Collection<int, object>  $calificaciones
+     */
+    private function observacionDe(Collection $calificaciones, int $alumnoId): string
+    {
+        $calificacion = $calificaciones->first(
+            fn (object $fila): bool => (int) $fila->alumno_id === $alumnoId,
+        );
+        $texto = trim((string) ($calificacion?->observacion ?? ''));
+
+        return $texto;
     }
 
     private function notaNumerica(Collection $calificaciones, int $alumnoId): ?float

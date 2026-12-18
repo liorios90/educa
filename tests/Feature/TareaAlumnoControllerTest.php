@@ -187,6 +187,9 @@ describe('index', function () {
             ->assertSee('Octubre 2026')
             ->assertSee('Lun')
             ->assertSee('Mi ensayo')
+            ->assertSee('Lee el capítulo y responde.')
+            ->assertSee('Inicio 01/10/2026')
+            ->assertSee('Fin 31/10/2026')
             ->assertSee("open-modal', 'tarea-alumno-{$tarea->id}'", false)
             ->assertSee('Enviada el 01/10/2026');
     });

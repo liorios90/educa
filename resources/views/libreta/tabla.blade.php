@@ -67,15 +67,17 @@
 <x-modal name="libreta-insumos" maxWidth="2xl">
     <div
         class="flex flex-col gap-4 p-6"
-        x-data="{ titulo: '', grupos: [] }"
+        x-data="{ encabezado: 'Insumos', titulo: '', grupos: [], actividades: [] }"
         x-on:abrir-libreta-insumos.window="
+            encabezado = $event.detail.encabezado || 'Insumos';
             titulo = $event.detail.titulo;
             grupos = $event.detail.grupos || [];
+            actividades = $event.detail.actividades || [];
             $dispatch('open-modal', 'libreta-insumos');
         "
     >
         <div>
-            <h3 class="text-lg font-semibold text-slate-800">Insumos</h3>
+            <h3 class="text-lg font-semibold text-slate-800" x-text="encabezado"></h3>
             <p class="mt-1 text-sm text-slate-500" x-text="titulo"></p>
         </div>
 
@@ -91,10 +93,12 @@
                     </div>
                     <ul class="divide-y divide-slate-100">
                         <template x-for="actividad in grupo.actividades" :key="actividad.id">
-                            <li class="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2 text-sm">
-                                <div>
+                            <li class="flex flex-wrap items-start justify-between gap-3 px-3 py-2 text-sm">
+                                <div class="min-w-0 flex-1">
                                     <p class="text-slate-800" x-text="actividad.nombre"></p>
                                     <p class="text-xs text-slate-500" x-text="actividad.parcial" x-show="actividad.parcial"></p>
+                                    <p class="mt-1 text-xs font-medium text-slate-500" x-show="actividad.observacion">Observación</p>
+                                    <p class="whitespace-pre-wrap text-sm text-slate-700" x-show="actividad.observacion" x-text="actividad.observacion"></p>
                                 </div>
                                 <p class="font-medium text-slate-900" x-text="actividad.nota"></p>
                             </li>
@@ -102,7 +106,19 @@
                     </ul>
                 </section>
             </template>
-            <p class="text-sm text-slate-500" x-show="grupos.length === 0">No hay insumos registrados en este ciclo.</p>
+            <ul class="divide-y divide-slate-100 rounded-xl border border-slate-200" x-show="actividades.length > 0">
+                <template x-for="actividad in actividades" :key="actividad.id">
+                    <li class="flex flex-wrap items-start justify-between gap-3 px-3 py-2 text-sm">
+                        <div class="min-w-0 flex-1">
+                            <p class="text-slate-800" x-text="actividad.nombre"></p>
+                            <p class="mt-1 text-xs font-medium text-slate-500" x-show="actividad.observacion">Observación</p>
+                            <p class="whitespace-pre-wrap text-sm text-slate-700" x-show="actividad.observacion" x-text="actividad.observacion"></p>
+                        </div>
+                        <p class="font-medium text-slate-900" x-text="actividad.nota"></p>
+                    </li>
+                </template>
+            </ul>
+            <p class="text-sm text-slate-500" x-show="grupos.length === 0 && actividades.length === 0">No hay una calificación registrada.</p>
         </div>
 
         <div class="flex justify-end">

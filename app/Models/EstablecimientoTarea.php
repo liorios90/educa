@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 #[Fillable([
     'establecimiento_id',
@@ -136,6 +137,14 @@ class EstablecimientoTarea extends Model
     public function entregas(): HasMany
     {
         return $this->hasMany(EstablecimientoTareaEntrega::class, 'establecimiento_tarea_id');
+    }
+
+    public function descripcionCorta(int $limite = 80): string
+    {
+        $texto = html_entity_decode(strip_tags((string) $this->descripcion), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $texto = trim(preg_replace('/\s+/u', ' ', $texto) ?? '');
+
+        return Str::limit($texto, $limite, '');
     }
 
     public function aceptaEntregas(?Carbon $hoy = null): bool

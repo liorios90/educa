@@ -9,13 +9,29 @@
             >
                 Volver al diagnóstico
             </a>
+            <form method="GET" action="{{ route('Docente.diagnostico.grafico') }}" class="flex items-center gap-2">
+                <label for="tipo" class="text-sm font-medium text-slate-700">Tipo de gráfico</label>
+                <select
+                    id="tipo"
+                    name="tipo"
+                    class="rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                    onchange="this.form.submit()"
+                >
+                    @foreach ($tipos as $opcion)
+                        <option value="{{ $opcion->value }}" @selected($tipo === $opcion)>{{ $opcion->label() }}</option>
+                    @endforeach
+                </select>
+            </form>
+            @if ($errors->has('tipo'))
+                <p class="w-full text-sm text-red-700">{{ $errors->first('tipo') }}</p>
+            @endif
             <x-primary-button type="button" onclick="window.print()">
                 Imprimir PDF
             </x-primary-button>
         </div>
 
         <div class="documento-imprimible mx-auto max-w-6xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h1 class="text-xl font-semibold text-slate-800">Gráfico de barras · Alumnos vs notas</h1>
+            <h1 class="text-xl font-semibold text-slate-800">{{ $grafico['titulo'] }} · Alumnos vs notas</h1>
             <p class="mt-1 text-sm text-slate-600">{{ $contexto->etiqueta() }}</p>
             <p class="mt-1 text-xs text-slate-500">{{ $escala->label() }} · Mínimo de aprobación: {{ number_format($notaMinima, 2, '.', '') }}</p>
 
@@ -23,73 +39,23 @@
                 <p class="mt-6 text-sm text-slate-500">No hay alumnos matriculados en este aula o asignatura.</p>
             @else
                 <div class="mt-6 overflow-x-auto">
-                    <svg
-                        role="img"
-                        aria-label="Gráfico de barras de alumnos y notas"
-                        viewBox="0 0 {{ $grafico['ancho'] }} {{ $grafico['alto'] }}"
-                        class="h-auto w-full"
-                    >
-                        <line x1="48" y1="{{ $grafico['baseY'] }}" x2="{{ $grafico['ancho'] - 16 }}" y2="{{ $grafico['baseY'] }}" stroke="#94a3b8" stroke-width="1.5" />
-                        <line x1="48" y1="28" x2="48" y2="{{ $grafico['baseY'] }}" stroke="#94a3b8" stroke-width="1.5" />
-                        <line
-                            x1="48"
-                            y1="{{ $grafico['lineaMinimaY'] }}"
-                            x2="{{ $grafico['ancho'] - 16 }}"
-                            y2="{{ $grafico['lineaMinimaY'] }}"
-                            stroke="#d97706"
-                            stroke-width="1.5"
-                            stroke-dasharray="6 4"
-                        />
-
-                        @foreach ($grafico['ticks'] as $tick)
-                            <text x="40" y="{{ $tick['y'] + 4 }}" text-anchor="end" font-size="12" fill="#64748b">{{ $tick['etiqueta'] }}</text>
-                        @endforeach
-
-                        @foreach ($grafico['barras'] as $barra)
-                            @if ($barra['alto'] > 0)
-                                <rect
-                                    x="{{ $barra['x'] }}"
-                                    y="{{ $barra['y'] }}"
-                                    width="{{ $barra['ancho'] }}"
-                                    height="{{ $barra['alto'] }}"
-                                    fill="{{ $barra['color'] }}"
-                                >
-                                    <title>{{ $barra['estudiante'] }}: {{ $barra['etiqueta'] }}</title>
-                                </rect>
-                            @endif
-                            <text
-                                x="{{ $barra['centroX'] }}"
-                                y="{{ $barra['alto'] > 0 ? $barra['y'] - 6 : $grafico['baseY'] - 6 }}"
-                                text-anchor="middle"
-                                font-size="11"
-                                font-weight="600"
-                                fill="#334155"
-                            >{{ $barra['etiqueta'] }}</text>
-                            <text
-                                x="{{ $barra['centroX'] }}"
-                                y="{{ $grafico['baseY'] + 14 }}"
-                                text-anchor="end"
-                                font-size="11"
-                                fill="#475569"
-                                transform="rotate(-45 {{ $barra['centroX'] }} {{ $grafico['baseY'] + 14 }})"
-                            >{{ $barra['estudiante'] }}</text>
-                        @endforeach
-                    </svg>
-                </div>
-
-                <div class="mt-4 flex flex-wrap gap-4 text-xs text-slate-600">
-                    <span class="inline-flex items-center gap-2">
-                        <span class="h-3 w-3 rounded" style="background:#4f46e5"></span>
-                        Aprueba
-                    </span>
-                    <span class="inline-flex items-center gap-2">
-                        <span class="h-3 w-3 rounded" style="background:#dc2626"></span>
-                        Bajo el mínimo
-                    </span>
-                    <span class="inline-flex items-center gap-2">
-                        <span class="w-6 border-t border-dashed" style="border-color:#d97706"></span>
-                        Nota mínima
-                    </span>
+                    @switch($tipo)
+                        @case(\App\Enums\TipoGraficoNotas::Horizontales)
+                            @include('docente.diagnostico._grafico-horizontales')
+                            @break
+                        @case(\App\Enums\TipoGraficoNotas::Pastel)
+                        @case(\App\Enums\TipoGraficoNotas::Dona)
+                            @include('docente.diagnostico._grafico-circular')
+                            @break
+                        @case(\App\Enums\TipoGraficoNotas::Piramide)
+                            @include('docente.diagnostico._grafico-piramide')
+                            @break
+                        @case(\App\Enums\TipoGraficoNotas::Lineas)
+                            @include('docente.diagnostico._grafico-lineas')
+                            @break
+                        @default
+                            @include('docente.diagnostico._grafico-barras')
+                    @endswitch
                 </div>
 
                 <div class="mt-8 overflow-x-auto rounded-lg border border-slate-200">

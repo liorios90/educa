@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Auth\ActiveDocenteContexto;
 use App\Enums\EscalaCalificacion;
+use App\Enums\TipoGraficoNotas;
 use App\Exceptions\GeminiCredentialsMissingException;
 use App\Exceptions\GeminiQuotaExceededException;
 use App\Http\Requests\SelectDocenteContextoRequest;
@@ -13,13 +14,14 @@ use App\Models\Establecimiento;
 use App\Services\AsignacionesDocente;
 use App\Services\AsistenteCupo;
 use App\Services\DiagnosticoEstudianteService;
-use App\Services\GraficoNotasBarras;
+use App\Services\GraficoNotas;
 use App\Services\HistorialAcademico;
 use App\Services\HistorialAcademicoEstudiante;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class DiagnosticoEstudianteController extends Controller
@@ -30,7 +32,7 @@ class DiagnosticoEstudianteController extends Controller
         private HistorialAcademicoEstudiante $historiales,
         private DiagnosticoEstudianteService $diagnosticos,
         private AsistenteCupo $cupo,
-        private GraficoNotasBarras $graficoBarras,
+        private GraficoNotas $graficoNotas,
     ) {}
 
     public function index(Request $request): View
@@ -102,15 +104,30 @@ class DiagnosticoEstudianteController extends Controller
             ->deVarios($this->asignaciones->alumnos($actual), $actual, $establecimiento)
             ->map(fn (HistorialAcademico $historial): array => $historial->toPuntoGrafico($notaMaxima))
             ->values();
+        $tipo = $this->tipoGrafico($request);
 
         return view('docente.diagnostico-grafico', [
             'contexto' => $actual,
             'puntos' => $puntos,
-            'grafico' => $this->graficoBarras->dibujar($puntos, $notaMaxima, $notaMinima),
+            'tipo' => $tipo,
+            'tipos' => TipoGraficoNotas::cases(),
+            'grafico' => $this->graficoNotas->dibujar($tipo, $puntos, $notaMaxima, $notaMinima),
             'escala' => $escala,
             'notaMaxima' => $notaMaxima,
             'notaMinima' => $notaMinima,
         ]);
+    }
+
+    private function tipoGrafico(Request $request): TipoGraficoNotas
+    {
+        $datos = $request->validate([
+            'tipo' => ['nullable', Rule::enum(TipoGraficoNotas::class)],
+        ], [
+            'tipo.enum' => 'Elige un tipo de gráfico válido.',
+        ]);
+        $valor = $datos['tipo'] ?? null;
+
+        return is_string($valor) ? TipoGraficoNotas::from($valor) : TipoGraficoNotas::Barras;
     }
 
     public function grupo(StoreDiagnosticoGrupoRequest $request): RedirectResponse

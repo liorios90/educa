@@ -287,7 +287,83 @@ it('shows a printable chart of classroom students and their averages', function 
         ->assertSee('Cárdenas')
         ->assertSee('Benítez')
         ->assertSee('7.00')
-        ->assertSee('9.50');
+        ->assertSee('9.50')
+        ->assertSee('Tipo de gráfico')
+        ->assertSee('Pastel')
+        ->assertSee('Pirámide')
+        ->assertSee('Barras horizontales')
+        ->assertSee('Dona')
+        ->assertSee('Líneas');
+});
+
+it('draws the classroom grades as a pie chart', function () {
+    $escenario = escenarioDiagnosticoEstudiante();
+    $otro = alumnoMatriculadoEnDiagnostico($escenario, 'Benítez');
+    calificarInsumosDeDiagnostico($escenario, [
+        $escenario['alumno']->id => ['8.00', '6.00'],
+        $otro->id => ['9.50'],
+    ]);
+    guardarContextoDiagnostico($escenario);
+
+    $this->actingAs($escenario['docente'])
+        ->get(route('Docente.diagnostico.grafico', ['tipo' => 'pastel']))
+        ->assertOk()
+        ->assertSee('Gráfico de pastel')
+        ->assertSee('<path', false)
+        ->assertSee('Cárdenas')
+        ->assertSee('Benítez')
+        ->assertSee('7.00')
+        ->assertSee('9.50')
+        ->assertDontSee('<rect', false);
+});
+
+it('draws the classroom grades as a pyramid chart', function () {
+    $escenario = escenarioDiagnosticoEstudiante();
+    alumnoMatriculadoEnDiagnostico($escenario, 'Benítez');
+    calificarInsumosDeDiagnostico($escenario, [
+        $escenario['alumno']->id => ['8.00', '6.00'],
+    ]);
+    guardarContextoDiagnostico($escenario);
+
+    $this->actingAs($escenario['docente'])
+        ->get(route('Docente.diagnostico.grafico', ['tipo' => 'piramide']))
+        ->assertOk()
+        ->assertSee('Gráfico de pirámide')
+        ->assertSee('<rect', false)
+        ->assertSee('Cárdenas')
+        ->assertSee('7.00');
+});
+
+it('draws the classroom grades as horizontal bars, a donut and a line', function (string $tipo, string $titulo, string $marca) {
+    $escenario = escenarioDiagnosticoEstudiante();
+    calificarInsumosDeDiagnostico($escenario, [
+        $escenario['alumno']->id => ['8.00'],
+    ]);
+    guardarContextoDiagnostico($escenario);
+
+    $this->actingAs($escenario['docente'])
+        ->get(route('Docente.diagnostico.grafico', ['tipo' => $tipo]))
+        ->assertOk()
+        ->assertSee($titulo)
+        ->assertSee($marca, false)
+        ->assertSee('Cárdenas');
+})->with([
+    'horizontal bars' => ['horizontales', 'Gráfico de barras horizontales', '<rect'],
+    'donut' => ['dona', 'Gráfico de dona', '<circle'],
+    'line' => ['lineas', 'Gráfico de líneas', '<circle'],
+]);
+
+it('rejects an unknown grades chart type', function () {
+    $escenario = escenarioDiagnosticoEstudiante();
+    guardarContextoDiagnostico($escenario);
+
+    $this->actingAs($escenario['docente'])
+        ->from(route('Docente.diagnostico.grafico'))
+        ->get(route('Docente.diagnostico.grafico', ['tipo' => 'radar']))
+        ->assertRedirect(route('Docente.diagnostico.grafico'))
+        ->assertSessionHasErrors([
+            'tipo' => 'Elige un tipo de gráfico válido.',
+        ]);
 });
 
 it('lists a student without grades as ungraded on the chart', function () {

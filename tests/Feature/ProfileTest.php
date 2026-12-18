@@ -51,21 +51,22 @@ test('email verification status is unchanged when the email address is unchanged
     $this->assertNotNull($user->refresh()->email_verified_at);
 });
 
-test('user can delete their account', function () {
+test('the profile does not offer account deletion', function () {
     $user = User::factory()->create();
 
-    $response = $this
-        ->actingAs($user)
+    $this->actingAs($user)
+        ->get('/profile')
+        ->assertOk()
+        ->assertDontSee('Delete Account')
+        ->assertDontSee('Eliminar cuenta');
+
+    $this->actingAs($user)
         ->delete('/profile', [
             'password' => 'password',
-        ]);
+        ])
+        ->assertStatus(405);
 
-    $response
-        ->assertSessionHasNoErrors()
-        ->assertRedirect('/');
-
-    $this->assertGuest();
-    $this->assertNull($user->fresh());
+    $this->assertNotNull($user->fresh());
 });
 
 test('profile includes the appearance choices', function () {
@@ -173,21 +174,4 @@ test('guests cannot change the appearance', function () {
     $this->patch('/profile/apariencia', [
         'apariencia' => 'oscuro',
     ])->assertRedirect(route('login'));
-});
-
-test('correct password must be provided to delete account', function () {
-    $user = User::factory()->create();
-
-    $response = $this
-        ->actingAs($user)
-        ->from('/profile')
-        ->delete('/profile', [
-            'password' => 'wrong-password',
-        ]);
-
-    $response
-        ->assertSessionHasErrorsIn('userDeletion', 'password')
-        ->assertRedirect('/profile');
-
-    $this->assertNotNull($user->fresh());
 });
